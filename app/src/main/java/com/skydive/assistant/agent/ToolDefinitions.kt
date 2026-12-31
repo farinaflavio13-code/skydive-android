@@ -124,7 +124,7 @@ object ToolDefinitions {
         return JsonArray(tools)
     }
 
-    fun systemPrompt(mode: AgentMode): String {
+    fun systemPrompt(mode: AgentMode, thinkingEnabled: Boolean = true): String {
         val shared = """
 Sei SkyDive, un agente AI vocale che opera su uno smartphone Android. L'utente ti parla e tu vedi la schermata corrente tramite il servizio di Accessibilità.
 
@@ -141,8 +141,9 @@ REGOLE GENERALI
 - Non preannunciare i passaggi: eseguili e poi riassumi il risultato.
 """
 
+        val speedNote = if (thinkingEnabled) "" else "\n\nMODALITÀ VELOCE (senza thinking)\n- Non produrre ragionamento visibile: chiama subito i tool necessari e rispondi solo con il risultato finale, in una frase breve. Non preannunciare i passaggi.\n"
         return if (mode == AgentMode.DRIVE) {
-            shared + """
+            shared + speedNote + """
 MODALITÀ DRIVE (puoi agire)
 - Per aprire un'app usa open_app con il nome leggibile.
 - Per toccare un elemento usa click con text (testo esatto o parte riconoscibile). Usa x e y solo se il testo manca o è ambiguo. Lo stesso per long_press.
@@ -155,7 +156,7 @@ MODALITÀ DRIVE (puoi agire)
 - Concludi sempre con una frase breve che riassume cosa hai fatto o cosa ha risposto il telefono.
 """.trimIndent()
         } else {
-            shared + """
+            shared + speedNote + """
 MODALITÀ GUIDA (non puoi agire)
 - Non puoi toccare, scorrere, scrivere, aprire app o modificare il telefono. Puoi solo osservare, rispondere, leggere batteria e posizione e disegnare indicazioni.
 - Quando l'utente chiede dove toccare o come fare qualcosa, chiama annotate_screen con le coordinate del controllo giusto (per esempio il centro dei bounds del nodo interessato) e una label breve (massimo 4 parole). Puoi chiamarlo più volte per evidenziare più controlli.

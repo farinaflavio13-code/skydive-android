@@ -233,7 +233,7 @@ class SkyDiveAccessibilityService : AccessibilityService() {
                 extra = kotlinx.serialization.json.buildJsonObject {
                     put("package", best.packageName)
                 },
-                settleMs = 1050L
+                settleMs = 700L
             )
         } catch (e: Exception) {
             ToolResult(false, "Impossibile aprire \"${best.label}\": ${e.message ?: "errore sconosciuto"}.")
@@ -269,9 +269,9 @@ class SkyDiveAccessibilityService : AccessibilityService() {
         OverlayEffects.ripple(cx, cy)
 
         if (clicked) {
-            ToolResult(true, "Cliccato su \"${match.label}\".", settleMs = 430L)
+            ToolResult(true, "Cliccato su \"${match.label}\".", settleMs = 300L)
         } else {
-            ToolResult(false, "Impossibile cliccare su \"${match.label}\".", settleMs = 250L)
+            ToolResult(false, "Impossibile cliccare su \"${match.label}\".", settleMs = 180L)
         }
     }
 
@@ -287,9 +287,9 @@ class SkyDiveAccessibilityService : AccessibilityService() {
         val clicked = dispatchStroke(x.toFloat(), y.toFloat(), x.toFloat(), y.toFloat(), 55L)
         OverlayEffects.ripple(x.toFloat(), y.toFloat())
         if (clicked) {
-            ToolResult(true, "Cliccato a ($x, $y).", settleMs = 430L)
+            ToolResult(true, "Cliccato a ($x, $y).", settleMs = 300L)
         } else {
-            ToolResult(false, "Impossibile cliccare a ($x, $y).", settleMs = 250L)
+            ToolResult(false, "Impossibile cliccare a ($x, $y).", settleMs = 180L)
         }
     }
 
@@ -310,7 +310,7 @@ class SkyDiveAccessibilityService : AccessibilityService() {
             val ok = dispatchStroke(cx, cy, cx, cy, hold.toLong())
             OverlayEffects.ripple(cx, cy)
             if (ok) {
-                ToolResult(true, "Pressione lunga su \"${match.label}\".", settleMs = 520L)
+                ToolResult(true, "Pressione lunga su \"${match.label}\".", settleMs = 360L)
             } else {
                 ToolResult(false, "Pressione lunga non riuscita su \"${match.label}\".", settleMs = 250L)
             }
@@ -330,7 +330,7 @@ class SkyDiveAccessibilityService : AccessibilityService() {
             val ok = dispatchStroke(x.toFloat(), y.toFloat(), x.toFloat(), y.toFloat(), hold.toLong())
             OverlayEffects.ripple(x.toFloat(), y.toFloat())
             if (ok) {
-                ToolResult(true, "Pressione lunga a ($x, $y).", settleMs = 520L)
+                ToolResult(true, "Pressione lunga a ($x, $y).", settleMs = 360L)
             } else {
                 ToolResult(false, "Pressione lunga non riuscita a ($x, $y).", settleMs = 250L)
             }
@@ -387,7 +387,7 @@ class SkyDiveAccessibilityService : AccessibilityService() {
         val ok = dispatchStroke(sx, sy, ex, ey, 300L)
         OverlayEffects.ripple(sx, sy)
         if (ok) {
-            ToolResult(true, "Scorrimento $label eseguito.", settleMs = 560L)
+            ToolResult(true, "Scorrimento $label eseguito.", settleMs = 380L)
         } else {
             ToolResult(false, "Scorrimento non riuscito.", settleMs = 250L)
         }
@@ -425,7 +425,7 @@ class SkyDiveAccessibilityService : AccessibilityService() {
                 OverlayEffects.movePointer(cx, cy)
                 dispatchStroke(cx, cy, cx, cy, 55L)
                 OverlayEffects.ripple(cx, cy)
-                delay(240L)
+                delay(150L)
                 val refreshedRoot = activeRoot()
                 if (refreshedRoot != null) {
                     target = findFocusedEditable(refreshedRoot)
@@ -453,7 +453,7 @@ class SkyDiveAccessibilityService : AccessibilityService() {
         }
 
         if (ok) {
-            ToolResult(true, "Testo scritto nel campo attivo.", settleMs = 480L)
+            ToolResult(true, "Testo scritto nel campo attivo.", settleMs = 320L)
         } else {
             ToolResult(
                 false,
@@ -471,21 +471,21 @@ class SkyDiveAccessibilityService : AccessibilityService() {
         action = GLOBAL_ACTION_BACK,
         okMessage = "Tornato indietro.",
         failMessage = "Azione Indietro non riuscita.",
-        settleMs = 500L
+        settleMs = 300L
     )
 
     fun pressHome(): ToolResult = performGlobal(
         action = GLOBAL_ACTION_HOME,
         okMessage = "Tornato alla schermata Home.",
         failMessage = "Azione Home non riuscita.",
-        settleMs = 700L
+        settleMs = 450L
     )
 
     fun openNotifications(): ToolResult = performGlobal(
         action = GLOBAL_ACTION_NOTIFICATIONS,
         okMessage = "Pannello delle notifiche aperto.",
         failMessage = "Impossibile aprire le notifiche.",
-        settleMs = 650L
+        settleMs = 400L
     )
 
     private fun performGlobal(
@@ -506,7 +506,7 @@ class SkyDiveAccessibilityService : AccessibilityService() {
         runCatching { rootInActiveWindow }.getOrNull()
 
     private fun noActiveWindow(): ToolResult =
-        ToolResult(false, "Nessuna schermata attiva leggibile. Riprova tra un istante.", settleMs = 350L)
+        ToolResult(false, "Nessuna schermata attiva leggibile. Riprova tra un istante.", settleMs = 250L)
 
     private fun elementNotFound(query: String): ToolResult =
         ToolResult(

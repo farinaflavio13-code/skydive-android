@@ -33,6 +33,7 @@ import com.skydive.assistant.agent.SkyDiveAgent
 import com.skydive.assistant.appContainer
 import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.data.AgentMode
+import com.skydive.assistant.data.ThinkingMode
 import com.skydive.assistant.data.VoiceBackend
 import com.skydive.assistant.ui.MainActivity
 import com.skydive.assistant.voice.LocalVoiceEngine
@@ -668,6 +669,7 @@ class FloatingMicService : Service(), OverlayHandler {
                 mode = behavior.mode,
                 speed = behavior.actionSpeed,
                 engine = behavior.engine,
+                thinkingMode = behavior.thinkingMode,
                 onStage = { stage ->
                     if (isActive && bubbleState == BubbleState.THINKING) {
                         hudView?.showStatus(activeModeLabel, stage, null, HudView.COLOR_THINKING)

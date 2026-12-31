@@ -16,6 +16,7 @@ import com.skydive.assistant.data.AgentMode
 import com.skydive.assistant.data.BehaviorSettings
 import com.skydive.assistant.data.HistoryEntry
 import com.skydive.assistant.data.ScheduledTask
+import com.skydive.assistant.data.ThinkingMode
 import com.skydive.assistant.data.VoiceBackend
 import com.skydive.assistant.overlay.FloatingMicService
 import com.skydive.assistant.schedule.ScheduledTaskScheduler
@@ -86,6 +87,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setVoiceBackend(backend: VoiceBackend) {
         container.appPreferences.setVoiceBackend(backend)
+    }
+
+    fun setThinkingMode(mode: ThinkingMode) {
+        container.appPreferences.setThinkingMode(mode)
     }
 
     fun clearHistory() {

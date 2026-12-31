@@ -110,7 +110,7 @@ class LocalAgentRunner(
         if (parts.size > 1) {
             var last = Result(true, "")
             for ((index, part) in parts.withIndex()) {
-                if (index > 0) delay(2000L)
+                if (index > 0) delay(1000L)
                 last = runSingle(part, mode, speed, actions, onStage)
                 if (!last.success) break
             }
@@ -368,7 +368,7 @@ class LocalAgentRunner(
         var result = service.typeText(text)
         if (!result.ok && result.message.contains("Nessun campo", ignoreCase = true)) {
             // The screen may still be loading after an app open: wait and retry once.
-            delay(1500L)
+            delay(1000L)
             result = service.typeText(text)
         }
         waitSettle(result, speed)
@@ -870,10 +870,10 @@ class LocalAgentRunner(
             if (!openResult.ok) return Result(false, openResult.message)
             openedCamera = camera.label
             waitSettle(openResult, speed)
-            delay(300L)
+            delay(200L)
             var target: ShutterTarget? = null
             for (attempt in 0 until SHUTTER_ATTEMPTS) {
-                if (attempt > 0) delay(450L)
+                if (attempt > 0) delay(300L)
                 snapshot = captureSnapshot(service)
                 target = findShutterTarget(snapshot)
                 if (target != null) break

@@ -11,6 +11,7 @@ import com.skydive.assistant.data.AgentConfig
 import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.data.AgentMode
 import com.skydive.assistant.data.ActionSpeed
+import com.skydive.assistant.data.ThinkingMode
 import com.skydive.assistant.data.HistoryRepository
 import com.skydive.assistant.data.ScheduledTask
 import com.skydive.assistant.data.SecureSettings
@@ -81,6 +82,7 @@ class SkyDiveAgent(
         mode: AgentMode,
         speed: ActionSpeed,
         engine: AgentEngine = AgentEngine.API,
+        thinkingMode: ThinkingMode = ThinkingMode.ON,
         onStage: (String) -> Unit = {}
     ): AgentOutcome {
         val cleanCommand = command.trim()
@@ -122,7 +124,7 @@ class SkyDiveAgent(
         }
 
         return try {
-            val answer = runAgentLoop(cleanCommand, mode, speed, config, actions, onStage)
+            val answer = runAgentLoop(cleanCommand, mode, speed, config, thinkingMode, actions, onStage)
             saveHistory(cleanCommand, answer, true, mode, actions)
             AgentOutcome(true, answer, actions.toList())
         } catch (ce: CancellationException) {
@@ -144,6 +146,7 @@ class SkyDiveAgent(
         mode: AgentMode,
         speed: ActionSpeed,
         config: AgentConfig,
+        thinkingMode: ThinkingMode,
         actions: MutableList<ActionLogEntry>,
         onStage: (String) -> Unit
     ): String {
@@ -154,7 +157,7 @@ class SkyDiveAgent(
         val messages = ArrayList<JsonObject>()
         messages += buildJsonObject {
             put("role", "system")
-            put("content", ToolDefinitions.systemPrompt(mode))
+            put("content", ToolDefinitions.systemPrompt(mode, thinkingMode == ThinkingMode.ON))
         }
         messages += buildJsonObject {
             put("role", "user")

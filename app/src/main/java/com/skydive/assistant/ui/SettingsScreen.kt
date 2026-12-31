@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import com.skydive.assistant.data.ActionSpeed
 import com.skydive.assistant.data.AgentEngine
+import com.skydive.assistant.data.ThinkingMode
 import com.skydive.assistant.data.VoiceBackend
 import com.skydive.assistant.ui.theme.SkyBackground
 import com.skydive.assistant.ui.theme.SkyBlue
@@ -85,6 +86,7 @@ fun SettingsScreen(
     var selectedSpeedName by rememberSaveable { mutableStateOf(behavior.actionSpeed.name) }
     var selectedEngineName by rememberSaveable { mutableStateOf(behavior.engine.name) }
     var selectedVoiceName by rememberSaveable { mutableStateOf(behavior.voiceBackend.name) }
+    var selectedThinkingName by rememberSaveable { mutableStateOf(behavior.thinkingMode.name) }
     var showKey by rememberSaveable { mutableStateOf(false) }
     var apiKeyError by rememberSaveable { mutableStateOf(false) }
     var baseUrlError by rememberSaveable { mutableStateOf(false) }
@@ -96,6 +98,8 @@ fun SettingsScreen(
         ?: AgentEngine.API
     val selectedVoice = VoiceBackend.entries.firstOrNull { it.name == selectedVoiceName }
         ?: VoiceBackend.AUTO
+    val selectedThinking = ThinkingMode.entries.firstOrNull { it.name == selectedThinkingName }
+        ?: ThinkingMode.OFF
 
     val saveSettings: () -> Unit = {
         val cleanKey = apiKey.trim()
@@ -110,6 +114,7 @@ fun SettingsScreen(
                 viewModel.setEngine(selectedEngine)
                 viewModel.setActionSpeed(selectedSpeed)
                 viewModel.setVoiceBackend(selectedVoice)
+                viewModel.setThinkingMode(selectedThinking)
                 Toast.makeText(context, "Impostazioni salvate", Toast.LENGTH_SHORT).show()
                 onBack()
             }
@@ -123,6 +128,7 @@ fun SettingsScreen(
             viewModel.setEngine(selectedEngine)
             viewModel.setActionSpeed(selectedSpeed)
             viewModel.setVoiceBackend(selectedVoice)
+            viewModel.setThinkingMode(selectedThinking)
             Toast.makeText(context, "Impostazioni salvate", Toast.LENGTH_SHORT).show()
             onBack()
         }
@@ -497,6 +503,46 @@ fun SettingsScreen(
                 HorizontalDivider(color = SkyOutline.copy(alpha = 0.5f))
                 Spacer(Modifier.height(12.dp))
 
+                Text(
+                    text = "Thinking del modello",
+                    color = SkyText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Disabilita il ragionamento del modello per agire subito e rendere SkyDive più reattivo.",
+                    color = SkyMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ThinkingMode.entries.forEach { mode ->
+                        SelectableChip(
+                            label = mode.label,
+                            selected = selectedThinking == mode,
+                            onClick = { selectedThinkingName = mode.name }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = thinkingDescription(selectedThinking),
+                    color = SkyMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = SkyOutline.copy(alpha = 0.5f))
+                Spacer(Modifier.height(12.dp))
+
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(
                         imageVector = Icons.Rounded.Shield,
@@ -569,4 +615,9 @@ private fun speedDescription(speed: ActionSpeed): String = when (speed) {
     ActionSpeed.DELIBERATE -> "Deliberata: il puntatore si muove lentamente e le pause sono più lunghe. Ideale per seguire ogni passaggio."
     ActionSpeed.BALANCED -> "Bilanciata: buon compromesso tra velocità e controllo."
     ActionSpeed.FAST -> "Rapida: puntatore e pause più brevi. Ideale quando sai già cosa aspettarti."
+}
+
+private fun thinkingDescription(mode: ThinkingMode): String = when (mode) {
+    ThinkingMode.ON -> "Con thinking: il modello ragiona prima di agire (più lento, più accurato su comandi complessi)."
+    ThinkingMode.OFF -> "Senza thinking: il modello agisce subito, massima reattività su apertura app e movimento cursore."
 }
