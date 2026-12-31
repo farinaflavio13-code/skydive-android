@@ -50,7 +50,7 @@ class HudView(context: Context) : LinearLayout(context) {
             setStroke(dp(1f).toInt(), COLOR_STROKE)
         }
         elevation = dp(10f)
-        setPadding(dp(8f).toInt(), dp(8f).toInt(), dp(8f).toInt(), dp(8f).toInt())
+        setPadding(dp(7f).toInt(), dp(6f).toInt(), dp(7f).toInt(), dp(6f).toInt())
 
         normalRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -59,7 +59,7 @@ class HudView(context: Context) : LinearLayout(context) {
         }
 
         micButton = LogoButton(context).apply {
-            layoutParams = LayoutParams(dp(44f).toInt(), dp(44f).toInt())
+            layoutParams = LayoutParams(dp(40f).toInt(), dp(40f).toInt())
             contentDescription = "Parla con SkyDive o ferma l'ascolto"
             setOnClickListener { onMic?.invoke() }
         }
@@ -95,7 +95,7 @@ class HudView(context: Context) : LinearLayout(context) {
         headerRow.addView(titleText)
 
         captionText = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             setTextColor(COLOR_TEXT)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
@@ -115,7 +115,7 @@ class HudView(context: Context) : LinearLayout(context) {
                 cornerRadius = dp(20f)
                 setColor(COLOR_DARK)
             }
-            setPadding(dp(14f).toInt(), dp(9f).toInt(), dp(14f).toInt(), dp(9f).toInt())
+            setPadding(dp(12f).toInt(), dp(7f).toInt(), dp(12f).toInt(), dp(7f).toInt())
             isClickable = true
             isFocusable = true
             contentDescription = "Ferma il comando corrente"
