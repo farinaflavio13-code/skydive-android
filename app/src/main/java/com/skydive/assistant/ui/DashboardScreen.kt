@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocationOn
@@ -78,14 +77,16 @@ import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.data.AgentMode
 import com.skydive.assistant.data.HistoryEntry
 import com.skydive.assistant.ui.theme.SkyBackground
-import com.skydive.assistant.ui.theme.SkyCyan
+import com.skydive.assistant.ui.theme.SkyBlue
+import com.skydive.assistant.ui.theme.SkyBlueDeep
+import com.skydive.assistant.ui.theme.SkyBlueSky
+import com.skydive.assistant.ui.theme.SkyBlueSoft
 import com.skydive.assistant.ui.theme.SkyGreen
-import com.skydive.assistant.ui.theme.SkyIndigo
 import com.skydive.assistant.ui.theme.SkyMuted
 import com.skydive.assistant.ui.theme.SkyOrange
 import com.skydive.assistant.ui.theme.SkyOutline
 import com.skydive.assistant.ui.theme.SkySurface
-import com.skydive.assistant.ui.theme.SkyTeal
+import com.skydive.assistant.ui.theme.SkySurfaceHigh
 import com.skydive.assistant.ui.theme.SkyText
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -136,11 +137,11 @@ fun DashboardScreen(
     val toggleOverlay: () -> Unit = {
         if (running) {
             viewModel.stopOverlay()
-            showMessage("Overlay SkyDive chiuso.")
+            showMessage("Overlay Skydive chiuso.")
         } else {
             when (val result = viewModel.startOverlay()) {
                 is StartOverlayResult.Started ->
-                    showMessage("SkyDive è in volo: tocca la bolla per parlare.")
+                    showMessage("Skydive è in azione: tocca la bolla per parlare.")
 
                 is StartOverlayResult.MissingPermissions ->
                     showMessage("Concedi prima: ${result.labels.joinToString(", ")}.")
@@ -160,11 +161,9 @@ fun DashboardScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item { DashboardHeader(onOpenSettings) }
-
-            item { ApiStatusCard(config = config, engine = behavior.engine, onOpenSettings = onOpenSettings) }
 
             item {
                 SessionHero(
@@ -175,11 +174,13 @@ fun DashboardScreen(
                 )
             }
 
+            item { EngineStatusCard(config = config, engine = behavior.engine, onOpenSettings = onOpenSettings) }
+
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .padding(top = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -192,7 +193,7 @@ fun DashboardScreen(
                         Text(
                             text = "${permissions.requiredGrantedCount}/3 accessi necessari attivi",
                             color = SkyMuted,
-                            fontSize = 12.sp
+                            fontSize = 12.5.sp
                         )
                     }
                     IconButton(
@@ -218,7 +219,7 @@ fun DashboardScreen(
                     granted = permissions.microphone,
                     required = true,
                     actionLabel = "Consenti",
-                    actionAccent = SkyTeal,
+                    actionAccent = SkyBlue,
                     onAction = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }
                 )
             }
@@ -227,11 +228,11 @@ fun DashboardScreen(
                 PermissionCard(
                     icon = Icons.Rounded.Layers,
                     title = "Overlay sopra altre app",
-                    description = "Mostra bolla, HUD, puntatore e indicazioni sopra le altre app.",
+                    description = "Mostra bolla, barra, puntatore e indicazioni sopra le altre app.",
                     granted = permissions.overlay,
                     required = true,
                     actionLabel = "Consenti",
-                    actionAccent = SkyCyan,
+                    actionAccent = SkyBlue,
                     onAction = openOverlaySettings
                 )
             }
@@ -244,7 +245,7 @@ fun DashboardScreen(
                     granted = permissions.accessibility,
                     required = true,
                     actionLabel = "Apri",
-                    actionAccent = SkyOrange,
+                    actionAccent = SkyBlue,
                     onAction = openAccessibilitySettings
                 )
             }
@@ -257,7 +258,7 @@ fun DashboardScreen(
                     granted = permissions.location,
                     required = false,
                     actionLabel = "Consenti",
-                    actionAccent = SkyIndigo,
+                    actionAccent = SkyBlue,
                     onAction = {
                         locationLauncher.launch(
                             arrayOf(
@@ -299,7 +300,7 @@ fun DashboardScreen(
                     )
                     if (history.isNotEmpty()) {
                         Spacer(Modifier.width(8.dp))
-                        StatusPill("${history.size}", SkyCyan)
+                        StatusPill("${history.size}", SkyBlue)
                     }
                     Spacer(Modifier.weight(1f))
                     if (history.isNotEmpty()) {
@@ -336,34 +337,21 @@ private fun DashboardHeader(onOpenSettings: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(15.dp))
-                .background(Brush.linearGradient(listOf(SkyTeal, SkyCyan))),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Mic,
-                contentDescription = null,
-                tint = Color(0xFF042F2E),
-                modifier = Modifier.size(25.dp)
-            )
-        }
+        SkyDiveLogo(size = 44.dp)
         Column(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 12.dp)
         ) {
             Text(
-                text = "SkyDive",
+                text = "Skydive",
                 color = SkyText,
                 fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 lineHeight = 29.sp
             )
             Text(
-                text = "Agente AI vocale per Android",
+                text = "Agente vocale per Android",
                 color = SkyMuted,
                 fontSize = 12.5.sp
             )
@@ -371,7 +359,7 @@ private fun DashboardHeader(onOpenSettings: () -> Unit) {
         Surface(
             shape = CircleShape,
             color = SkySurface,
-            border = BorderStroke(1.dp, SkyOutline.copy(alpha = 0.6f))
+            border = BorderStroke(1.dp, SkyOutline)
         ) {
             IconButton(onClick = onOpenSettings) {
                 Icon(
@@ -385,7 +373,122 @@ private fun DashboardHeader(onOpenSettings: () -> Unit) {
 }
 
 @Composable
-private fun ApiStatusCard(
+private fun SessionHero(
+    running: Boolean,
+    mode: AgentMode,
+    onModeChange: (AgentMode) -> Unit,
+    onToggle: () -> Unit
+) {
+    val shape = RoundedCornerShape(30.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF2F8BF0), Color(0xFF57A5F8), Color(0xFF9BD1FF))
+                )
+            )
+            .padding(20.dp)
+    ) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.22f))
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (running) "In azione" else "Pronto",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = mode.label,
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SkyDiveLogo(size = 54.dp)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = if (running) "Skydive è in azione" else "Skydive",
+                        color = Color.White,
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        lineHeight = 30.sp
+                    )
+                    Text(
+                        text = if (running) "Tocca la bolla o il microfono per parlare." else "Parla o scrivi: Skydive agisce per te.",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "MODALITÀ",
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            ModeSelector(mode = mode, onModeChange = onModeChange)
+            Spacer(Modifier.height(16.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (running) SkyBlueDeep else Color.White)
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = if (running) Icons.Rounded.Close else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = if (running) Color.White else SkyBlueDeep,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (running) "Chiudi Skydive" else "Avvia Skydive",
+                        color = if (running) Color.White else SkyBlueDeep,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+            Spacer(Modifier.height(9.dp))
+            Text(
+                text = "1 tocco: parla o interrompi  ·  doppio tocco: chiudi overlay",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun EngineStatusCard(
     config: AgentConfig,
     engine: AgentEngine,
     onOpenSettings: () -> Unit
@@ -393,12 +496,9 @@ private fun ApiStatusCard(
     val local = engine == AgentEngine.LOCAL
     val configured = local || config.isConfigured
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = if (configured) SkySurface else Color(0xFF23180F),
-        border = BorderStroke(
-            1.dp,
-            if (configured) SkyOutline.copy(alpha = 0.55f) else SkyOrange.copy(alpha = 0.4f)
-        )
+        shape = RoundedCornerShape(22.dp),
+        color = SkySurface,
+        border = BorderStroke(1.dp, SkyOutline)
     ) {
         Row(
             modifier = Modifier
@@ -409,14 +509,14 @@ private fun ApiStatusCard(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background((if (configured) SkyTeal else SkyOrange).copy(alpha = 0.14f)),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (configured) SkyBlueSoft else Color(0xFFFDF3E3)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Layers,
                     contentDescription = null,
-                    tint = if (configured) SkyTeal else SkyOrange,
+                    tint = if (configured) SkyBlue else SkyOrange,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -432,7 +532,7 @@ private fun ApiStatusCard(
                         else -> "Configura il motore AI"
                     },
                     color = SkyText,
-                    fontSize = 14.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.height(2.dp))
@@ -451,7 +551,7 @@ private fun ApiStatusCard(
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = "Motore AI configurato",
-                    tint = SkyTeal,
+                    tint = SkyGreen,
                     modifier = Modifier.size(22.dp)
                 )
             } else {
@@ -461,8 +561,8 @@ private fun ApiStatusCard(
                 ) {
                     Text(
                         text = "Configura",
-                        color = SkyOrange,
-                        fontWeight = FontWeight.Bold,
+                        color = SkyBlue,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
                     )
                 }
@@ -472,110 +572,11 @@ private fun ApiStatusCard(
 }
 
 @Composable
-private fun SessionHero(
-    running: Boolean,
-    mode: AgentMode,
-    onModeChange: (AgentMode) -> Unit,
-    onToggle: () -> Unit
-) {
-    val shape = RoundedCornerShape(28.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF0B2B3C), Color(0xFF0B1B2E), Color(0xFF1B1730))
-                )
-            )
-            .border(
-                1.dp,
-                Brush.linearGradient(listOf(SkyTeal.copy(alpha = 0.55f), SkyOrange.copy(alpha = 0.4f))),
-                shape
-            )
-            .padding(20.dp)
-    ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusPill(
-                    text = if (running) "In volo" else "A terra",
-                    color = if (running) SkyGreen else SkyTeal
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (running) "Sessione attiva" else "Sessione pronta",
-                    color = SkyMuted,
-                    fontSize = 12.sp
-                )
-                Spacer(Modifier.weight(1f))
-                Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = null,
-                    tint = if (running) SkyTeal else SkyMuted,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = if (running) "SkyDive è in volo" else "Pronto al decollo",
-                color = SkyText,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 30.sp
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = if (running) {
-                    "Tocca la bolla per parlare o interrompere. Stop nell'HUD ferma il comando. " +
-                        "Doppio tocco sulla bolla per chiudere tutto."
-                } else {
-                    "Parla: SkyDive legge la schermata, esegue i passaggi e ti risponde. " +
-                        "In Guida mostra dove toccare senza agire."
-                },
-                color = SkyMuted,
-                fontSize = 13.sp,
-                lineHeight = 18.5.sp
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = "MODALITÀ",
-                color = SkyMuted,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
-            )
-            Spacer(Modifier.height(8.dp))
-            ModeSelector(mode = mode, onModeChange = onModeChange)
-            Spacer(Modifier.height(16.dp))
-            GradientButton(
-                text = if (running) "Chiudi SkyDive Overlay" else "Avvia SkyDive Overlay",
-                icon = if (running) Icons.Rounded.Close else Icons.Rounded.PlayArrow,
-                onClick = onToggle,
-                colors = if (running) {
-                    listOf(Color(0xFF7F1D1D), Color(0xFF9C241E))
-                } else {
-                    listOf(SkyTeal, SkyCyan)
-                },
-                contentColor = if (running) Color.White else Color(0xFF042F2E)
-            )
-            Spacer(Modifier.height(9.dp))
-            Text(
-                text = "1 tocco: parla o interrompi  ·  doppio tocco: chiudi overlay",
-                color = SkyMuted.copy(alpha = 0.85f),
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    }
-}
-
-@Composable
 private fun EmptyHistoryCard() {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = SkySurface,
-        border = BorderStroke(1.dp, SkyOutline.copy(alpha = 0.5f))
+        border = BorderStroke(1.dp, SkyOutline)
     ) {
         Row(
             modifier = Modifier
@@ -586,14 +587,14 @@ private fun EmptyHistoryCard() {
             Box(
                 modifier = Modifier
                     .size(42.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(SkyCyan.copy(alpha = 0.12f)),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(SkyBlueSoft),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.History,
                     contentDescription = null,
-                    tint = SkyCyan,
+                    tint = SkyBlue,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -620,17 +621,17 @@ private fun EmptyHistoryCard() {
 @Composable
 private fun HistoryCard(entry: HistoryEntry) {
     var expanded by rememberSaveable(entry.id) { mutableStateOf(false) }
-    val accent = if (entry.success) SkyTeal else SkyOrange
+    val accent = if (entry.success) SkyGreen else SkyOrange
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(22.dp),
         color = SkySurface,
-        border = BorderStroke(1.dp, SkyOutline.copy(alpha = 0.55f))
+        border = BorderStroke(1.dp, SkyOutline)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(22.dp))
                 .clickable { expanded = !expanded }
                 .padding(14.dp)
         ) {
@@ -638,8 +639,8 @@ private fun HistoryCard(entry: HistoryEntry) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(accent.copy(alpha = 0.13f)),
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(accent.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -669,7 +670,7 @@ private fun HistoryCard(entry: HistoryEntry) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        StatusPill(entry.mode.ifBlank { "Drive" }, SkyCyan)
+                        StatusPill(entry.mode.ifBlank { "Drive" }, SkyBlue)
                         StatusPill(if (entry.success) "Completato" else "Non riuscito", accent)
                         Text(
                             text = formatTimestamp(entry.timestamp),
@@ -691,7 +692,7 @@ private fun HistoryCard(entry: HistoryEntry) {
 
             AnimatedVisibility(visible = expanded) {
                 Column(Modifier.padding(top = 12.dp)) {
-                    HorizontalDivider(color = SkyOutline.copy(alpha = 0.5f))
+                    HorizontalDivider(color = SkyOutline)
                     Spacer(Modifier.height(10.dp))
                     Text(
                         text = "RISPOSTA",
@@ -739,12 +740,12 @@ private fun ActionLogRow(index: Int, action: ActionLogEntry) {
             modifier = Modifier
                 .size(22.dp)
                 .clip(CircleShape)
-                .background(SkyTeal.copy(alpha = 0.14f)),
+                .background(SkyBlueSoft),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = "${index + 1}",
-                color = SkyTeal,
+                color = SkyBlue,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -762,7 +763,7 @@ private fun ActionLogRow(index: Int, action: ActionLogEntry) {
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.width(6.dp))
-                StatusPill(if (action.ok) "ok" else "errore", if (action.ok) SkyTeal else SkyOrange)
+                StatusPill(if (action.ok) "ok" else "errore", if (action.ok) SkyGreen else SkyOrange)
             }
             if (action.input.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))

@@ -33,8 +33,11 @@ import com.skydive.assistant.agent.SkyDiveAgent
 import com.skydive.assistant.appContainer
 import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.data.AgentMode
+import com.skydive.assistant.data.VoiceBackend
 import com.skydive.assistant.ui.MainActivity
 import com.skydive.assistant.voice.LocalVoiceEngine
+import com.skydive.assistant.voice.SystemVoiceEngine
+import com.skydive.assistant.voice.VoiceEngine
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,9 +56,9 @@ import kotlin.coroutines.resume
 import kotlin.math.min
 
 /**
- * Foreground service that owns every SkyDive overlay: the draggable mic bubble, the top HUD with
- * Stop/confirmation, and the touch-through pointer/annotation layer. It also runs the voice loop
- * (local microphone + Vosk recognition -> agent -> TextToSpeech).
+ * Foreground service that owns every SkyDive overlay: the draggable SkyDive bubble, the top bar
+ * with Stop/confirmation, and the touch-through pointer/annotation layer. It also runs the voice
+ * loop (phone speech recognition, or the local Vosk model as fallback -> agent -> TextToSpeech).
  */
 class FloatingMicService : Service(), OverlayHandler {
 
@@ -74,7 +77,7 @@ class FloatingMicService : Service(), OverlayHandler {
     private var hudView: HudView? = null
     private var hudParams: WindowManager.LayoutParams? = null
 
-    private var voiceEngine: LocalVoiceEngine? = null
+    private var voiceEngine: VoiceEngine? = null
     private var awaitingEngine = false
     private var pendingRecordStart: Runnable? = null
     private var tts: TextToSpeech? = null
@@ -136,11 +139,15 @@ class FloatingMicService : Service(), OverlayHandler {
 
         OverlayEffects.handler = this
         initTts()
-        voiceEngine = LocalVoiceEngine(this).also {
-            it.listener = voiceListener
-            // Warm up the local model when it is already installed; otherwise download it on first tap.
-            if (it.isModelInstalled) it.prepare()
-        }
+        // Use the phone's speech service (usually much more accurate) unless the user chose the
+        // local Vosk model in Settings or the phone has no speech recognition service.
+        val useSystemVoice = appContainer.appPreferences.settings.value.voiceBackend == VoiceBackend.AUTO &&
+            SystemVoiceEngine.isAvailable(this)
+        val engine: VoiceEngine = if (useSystemVoice) SystemVoiceEngine(this) else LocalVoiceEngine(this)
+        engine.listener = voiceListener
+        // Warm up the Vosk model when it is already installed; otherwise download it on first tap.
+        if (engine.isModelInstalled) engine.prepare()
+        voiceEngine = engine
         if (appContainer.appPreferences.settings.value.engine == AgentEngine.LOCAL) {
             agent.warmUpLocalIfInstalled()
         }
@@ -361,6 +368,8 @@ class FloatingMicService : Service(), OverlayHandler {
         }
         val view = HudView(this).apply {
             onStop = { handleStopButton() }
+            onMic = { handleSingleTap() }
+            onClose = { dismissOverlay() }
             onCancel = { finishConfirmation(false) }
             onConfirm = { finishConfirmation(true) }
         }
@@ -565,7 +574,7 @@ class FloatingMicService : Service(), OverlayHandler {
         speak(message, isError = true)
     }
 
-    private val voiceListener = object : LocalVoiceEngine.Listener {
+    private val voiceListener = object : VoiceEngine.Listener {
         override fun onPrepareProgress(percent: Int?) {
             if (bubbleState == BubbleState.LISTENING && awaitingEngine) {
                 showPreparing(percent)
@@ -877,7 +886,7 @@ class FloatingMicService : Service(), OverlayHandler {
         private const val KEY_X = "bubble_x"
         private const val KEY_Y = "bubble_y"
         private const val NOTIFICATION_TEXT = "Tocca la bolla per parlare. Doppio tocco per chiudere."
-        private const val INITIAL_CAPTION = "Tocca la bolla e parla. Doppio tocco per chiudere."
+        private const val INITIAL_CAPTION = "Chiedi a Skydive: tocca il microfono e parla."
         private const val CONFIRM_TIMEOUT_MS = 10_000L
         private const val TTS_RELEASE_DELAY_MS = 350L
 

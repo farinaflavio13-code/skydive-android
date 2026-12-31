@@ -15,6 +15,7 @@ import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.data.AgentMode
 import com.skydive.assistant.data.BehaviorSettings
 import com.skydive.assistant.data.HistoryEntry
+import com.skydive.assistant.data.VoiceBackend
 import com.skydive.assistant.overlay.FloatingMicService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,6 +79,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setEngine(engine: AgentEngine) {
         container.appPreferences.setEngine(engine)
+    }
+
+    fun setVoiceBackend(backend: VoiceBackend) {
+        container.appPreferences.setVoiceBackend(backend)
     }
 
     fun clearHistory() {

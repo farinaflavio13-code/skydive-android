@@ -1,6 +1,7 @@
 package com.skydive.assistant.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,20 +32,111 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.skydive.assistant.data.AgentMode
-import com.skydive.assistant.ui.theme.SkyCyan
+import com.skydive.assistant.ui.theme.SkyBlue
+import com.skydive.assistant.ui.theme.SkyBlueDeep
+import com.skydive.assistant.ui.theme.SkyBlueSoft
+import com.skydive.assistant.ui.theme.SkyGreen
 import com.skydive.assistant.ui.theme.SkyMuted
 import com.skydive.assistant.ui.theme.SkyOrange
 import com.skydive.assistant.ui.theme.SkyOutline
+import com.skydive.assistant.ui.theme.SkyRed
 import com.skydive.assistant.ui.theme.SkySurface
-import com.skydive.assistant.ui.theme.SkyTeal
+import com.skydive.assistant.ui.theme.SkySurfaceHigh
 import com.skydive.assistant.ui.theme.SkyText
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * The SkyDive mark: a white-blue scalloped cloud with the dark navy pointer inside,
+ * drawn in code so it stays sharp at any size.
+ */
+@Composable
+fun SkyDiveLogo(modifier: Modifier = Modifier, size: Dp = 44.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val side = this.size.minDimension
+        val r = side / 2f
+        val cx = this.size.width / 2f
+        val cy = this.size.height / 2f
+        val lobes = listOf(
+            0f to 0.34f, 51f to 0.34f, 103f to 0.34f, 154f to 0.34f,
+            206f to 0.34f, 257f to 0.34f, 309f to 0.34f
+        )
+        fun drawBlob(color: Color, scale: Float) {
+            for ((deg, dist) in lobes) {
+                val a = Math.toRadians(deg.toDouble())
+                drawCircle(
+                    color = color,
+                    radius = r * 0.42f * scale,
+                    center = Offset(
+                        cx + (cos(a) * r * dist * scale).toFloat(),
+                        cy + (sin(a) * r * dist * scale).toFloat()
+                    )
+                )
+            }
+            drawCircle(color = color, radius = r * 0.74f * scale, center = Offset(cx, cy))
+        }
+        drawBlob(Color(0xFFC4E0FF), 1.06f)
+        drawBlob(Color.White, 1.0f)
+        drawBlob(Color.White, 0.78f)
+        val body = Brush.radialGradient(
+            colors = listOf(Color(0xFFB9E2FF), Color(0xFFEAF6FF), Color.White),
+            center = Offset(cx, cy + r * 0.22f),
+            radius = r * 1.0f
+        )
+        drawBlob(Color.White, 0.98f)
+        for ((deg, dist) in lobes) {
+            val a = Math.toRadians(deg.toDouble())
+            drawCircle(
+                brush = body,
+                radius = r * 0.40f,
+                center = Offset(
+                    cx + (cos(a) * r * dist * 0.98f).toFloat(),
+                    cy + (sin(a) * r * dist * 0.98f).toFloat()
+                )
+            )
+        }
+        drawCircle(brush = body, radius = r * 0.72f, center = Offset(cx, cy))
+
+        val pointer = Path().apply {
+            moveTo(cx - r * 0.10f, cy - r * 0.34f)
+            cubicTo(
+                cx + r * 0.10f, cy - r * 0.36f,
+                cx + r * 0.34f, cy - r * 0.18f,
+                cx + r * 0.22f, cy + r * 0.02f
+            )
+            cubicTo(
+                cx + r * 0.16f, cy + r * 0.12f,
+                cx + r * 0.02f, cy + r * 0.30f,
+                cx - r * 0.10f, cy + r * 0.46f
+            )
+            cubicTo(
+                cx - r * 0.18f, cy + r * 0.34f,
+                cx - r * 0.26f, cy + r * 0.02f,
+                cx - r * 0.22f, cy - r * 0.16f
+            )
+            close()
+        }
+        drawPath(
+            path = pointer,
+            color = SkyBlueDeep,
+            style = Stroke(width = r * 0.16f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        drawPath(path = pointer, color = SkyBlueDeep)
+    }
+}
 
 @Composable
 fun SkyCard(
@@ -54,9 +146,9 @@ fun SkyCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = SkySurface,
-        border = BorderStroke(1.dp, SkyOutline.copy(alpha = 0.55f))
+        border = BorderStroke(1.dp, SkyOutline)
     ) {
         Column(modifier = Modifier.padding(contentPadding), content = content)
     }
@@ -68,8 +160,8 @@ fun GradientButton(
     icon: ImageVector?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    colors: List<Color> = listOf(SkyTeal, SkyCyan),
-    contentColor: Color = Color(0xFF042F2E)
+    colors: List<Color> = listOf(SkyBlue, Color(0xFF5CA6F7)),
+    contentColor: Color = Color.White
 ) {
     Box(
         modifier = modifier
@@ -97,8 +189,8 @@ fun GradientButton(
             Text(
                 text = text,
                 color = contentColor,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1
             )
         }
@@ -114,14 +206,14 @@ fun StatusPill(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = 0.15f))
+            .background(color.copy(alpha = 0.12f))
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
             text = text,
             color = color,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
     }
@@ -133,22 +225,22 @@ fun SelectableChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    accent: Color = SkyTeal
+    accent: Color = SkyBlue
 ) {
     val shape = RoundedCornerShape(50)
     Box(
         modifier = modifier
             .clip(shape)
-            .background(if (selected) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.03f))
-            .border(1.dp, if (selected) accent else SkyOutline.copy(alpha = 0.75f), shape)
+            .background(if (selected) accent else SkySurface)
+            .border(1.dp, if (selected) accent else SkyOutline, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Text(
             text = label,
-            color = if (selected) accent else SkyMuted,
-            fontSize = 12.5.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color.White else SkyText,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1
         )
     }
@@ -170,7 +262,6 @@ fun ModeSelector(
             subtitle = "Agisce sul telefono",
             icon = Icons.Rounded.TouchApp,
             selected = mode == AgentMode.DRIVE,
-            accent = SkyTeal,
             onClick = { onModeChange(AgentMode.DRIVE) }
         )
         ModeCard(
@@ -179,7 +270,6 @@ fun ModeSelector(
             subtitle = "Mostra dove toccare",
             icon = Icons.Rounded.AutoAwesome,
             selected = mode == AgentMode.GUIDE,
-            accent = SkyOrange,
             onClick = { onModeChange(AgentMode.GUIDE) }
         )
     }
@@ -191,16 +281,19 @@ private fun ModeCard(
     subtitle: String,
     icon: ImageVector,
     selected: Boolean,
-    accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier = modifier
             .clip(shape)
-            .background(if (selected) accent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.03f))
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) accent else SkyOutline.copy(alpha = 0.6f), shape)
+            .background(if (selected) Color.White else Color.White.copy(alpha = 0.16f))
+            .border(
+                if (selected) 1.5.dp else 1.dp,
+                if (selected) Color.White else Color.White.copy(alpha = 0.35f),
+                shape
+            )
             .clickable(onClick = onClick)
             .padding(12.dp)
     ) {
@@ -208,13 +301,13 @@ private fun ModeCard(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) accent else SkyMuted,
+                tint = if (selected) SkyBlue else Color.White,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = title,
-                color = SkyText,
+                color = if (selected) SkyBlueDeep else Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -223,7 +316,7 @@ private fun ModeCard(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = "Selezionato",
-                    tint = accent,
+                    tint = SkyBlue,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -231,7 +324,7 @@ private fun ModeCard(
         Spacer(Modifier.height(4.dp))
         Text(
             text = subtitle,
-            color = SkyMuted,
+            color = if (selected) SkyMuted else Color.White.copy(alpha = 0.85f),
             fontSize = 11.5.sp,
             lineHeight = 15.sp
         )
@@ -250,9 +343,9 @@ fun PermissionCard(
     onAction: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = SkySurface,
-        border = BorderStroke(1.dp, if (granted) SkyTeal.copy(alpha = 0.28f) else SkyOutline.copy(alpha = 0.6f))
+        border = BorderStroke(1.dp, SkyOutline)
     ) {
         Row(
             modifier = Modifier
@@ -263,14 +356,14 @@ fun PermissionCard(
             Box(
                 modifier = Modifier
                     .size(42.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background((if (granted) SkyTeal else actionAccent).copy(alpha = 0.13f)),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (granted) Color(0xFFE8F7EE) else SkyBlueSoft),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (granted) SkyTeal else actionAccent,
+                    tint = if (granted) SkyGreen else actionAccent,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -288,7 +381,7 @@ fun PermissionCard(
                     )
                     Spacer(Modifier.width(7.dp))
                     when {
-                        granted -> StatusPill("Attivo", SkyTeal)
+                        granted -> StatusPill("Attivo", SkyGreen)
                         required -> StatusPill("Necessario", SkyOrange)
                         else -> StatusPill("Opzionale", SkyMuted)
                     }
@@ -305,7 +398,7 @@ fun PermissionCard(
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = "Concesso",
-                    tint = SkyTeal,
+                    tint = SkyGreen,
                     modifier = Modifier.size(24.dp)
                 )
             } else {
@@ -316,7 +409,7 @@ fun PermissionCard(
                     Text(
                         text = actionLabel,
                         color = actionAccent,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
                         maxLines = 1
                     )
@@ -334,17 +427,17 @@ fun skyFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = Color.Transparent,
     unfocusedContainerColor = Color.Transparent,
     disabledContainerColor = Color.Transparent,
-    cursorColor = SkyTeal,
-    focusedBorderColor = SkyTeal,
+    cursorColor = SkyBlue,
+    focusedBorderColor = SkyBlue,
     unfocusedBorderColor = SkyOutline,
     disabledBorderColor = SkyOutline,
-    focusedLabelColor = SkyTeal,
+    focusedLabelColor = SkyBlue,
     unfocusedLabelColor = SkyMuted,
-    errorBorderColor = com.skydive.assistant.ui.theme.SkyRed,
-    errorLabelColor = com.skydive.assistant.ui.theme.SkyRed,
+    errorBorderColor = SkyRed,
+    errorLabelColor = SkyRed,
     focusedSupportingTextColor = SkyMuted,
     unfocusedSupportingTextColor = SkyMuted,
-    errorSupportingTextColor = com.skydive.assistant.ui.theme.SkyRed,
+    errorSupportingTextColor = SkyRed,
     focusedPlaceholderColor = SkyMuted.copy(alpha = 0.7f),
     unfocusedPlaceholderColor = SkyMuted.copy(alpha = 0.7f),
     focusedTrailingIconColor = SkyMuted,

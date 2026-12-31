@@ -3,10 +3,7 @@ package com.skydive.assistant.overlay
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Shader
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -20,8 +17,9 @@ import kotlin.math.sin
 enum class BubbleState { IDLE, LISTENING, THINKING, SPEAKING, ERROR }
 
 /**
- * Draggable circular floating mic. Single tap starts/stops listening; double tap closes the overlay.
- * The drawing is fully custom so the bubble keeps the same look on every Android 8+ device.
+ * Draggable floating SkyDive button: the white-blue cloud mark with the dark blue pointer.
+ * Single tap starts/stops listening; double tap closes the overlay. The drawing is fully custom
+ * so the bubble keeps the same look on every Android 8+ device.
  */
 class MicBubbleView(
     context: Context,
@@ -35,16 +33,12 @@ class MicBubbleView(
     private val density = resources.displayMetrics.density
     private fun dp(value: Float) = value * density
 
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
-    private val micPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-    }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val cradleRect = RectF()
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val doubleTapTimeout = ViewConfiguration.getDoubleTapTimeout().toLong()
@@ -88,12 +82,12 @@ class MicBubbleView(
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f
-        val baseRadius = dp(23.5f)
+        val baseRadius = dp(25f)
         val now = SystemClock.uptimeMillis()
 
+        drawBackdrop(canvas, cx, cy, baseRadius)
         drawOuterEffect(canvas, cx, cy, baseRadius, now)
-        drawMainCircle(canvas, cx, cy, baseRadius)
-        drawMicGlyph(canvas, cx, cy)
+        SkyDiveArt.drawCloudLogo(canvas, cx, cy, baseRadius * 0.98f)
 
         if (state == BubbleState.LISTENING ||
             state == BubbleState.THINKING ||
@@ -103,38 +97,42 @@ class MicBubbleView(
         }
     }
 
+    private fun drawBackdrop(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
+        glowPaint.style = Paint.Style.FILL
+        glowPaint.color = Color.WHITE
+        glowPaint.setShadowLayer(dp(7f), 0f, dp(3f), 0x550B2A6B.toInt())
+        canvas.drawCircle(cx, cy, radius * 0.86f, glowPaint)
+        glowPaint.clearShadowLayer()
+    }
+
     private fun drawOuterEffect(canvas: Canvas, cx: Float, cy: Float, baseRadius: Float, now: Long) {
         when (state) {
             BubbleState.LISTENING -> {
                 val pulse = ((sin(now / 190.0) + 1.0) / 2.0).toFloat()
-                ringPaint.strokeWidth = dp(2f)
-                ringPaint.color = 0xFF38BDF8.toInt()
-                ringPaint.alpha = (155 * (1f - pulse * 0.65f)).toInt().coerceIn(0, 255)
+                ringPaint.strokeWidth = dp(2.5f)
+                ringPaint.color = 0xFF2F8BF0.toInt()
+                ringPaint.alpha = (170 * (1f - pulse * 0.65f)).toInt().coerceIn(0, 255)
                 canvas.drawCircle(
                     cx,
                     cy,
-                    baseRadius + dp(2.5f) + dp(4f) * pulse + dp(3f) * normalizedRms,
+                    baseRadius + dp(4f) + dp(4f) * pulse + dp(3f) * normalizedRms,
                     ringPaint
                 )
-                ringPaint.alpha = (70 + 90 * normalizedRms).toInt().coerceIn(0, 255)
-                canvas.drawCircle(cx, cy, baseRadius + dp(2f), ringPaint)
+                ringPaint.alpha = (80 + 110 * normalizedRms).toInt().coerceIn(0, 255)
+                canvas.drawCircle(cx, cy, baseRadius + dp(4f), ringPaint)
             }
 
             BubbleState.THINKING -> {
                 for (i in 0 until 3) {
-                    val angle = now / 260.0 + i * 2.0 * PI / 3.0
+                    val angle = now / 300.0 + i * 2.0 * PI / 3.0
                     val radius = baseRadius + dp(7f)
-                    dotPaint.color = when (i) {
-                        0 -> 0xFFFF8A3D.toInt()
-                        1 -> 0xFF2DD4BF.toInt()
-                        else -> Color.WHITE
-                    }
+                    dotPaint.color = if (i == 0) 0xFF0B2A6B.toInt() else 0xFF2F8BF0.toInt()
                     val wave = (sin(now / 180.0 + i * 1.4) + 1.0) / 2.0
-                    dotPaint.alpha = (150 + 100 * wave).toInt().coerceIn(0, 255)
+                    dotPaint.alpha = (130 + 125 * wave).toInt().coerceIn(0, 255)
                     canvas.drawCircle(
                         cx + (cos(angle) * radius).toFloat(),
                         cy + (sin(angle) * radius).toFloat(),
-                        dp(2.5f),
+                        dp(2.8f),
                         dotPaint
                     )
                 }
@@ -142,79 +140,27 @@ class MicBubbleView(
 
             BubbleState.SPEAKING -> {
                 val pulse = ((sin(now / 230.0) + 1.0) / 2.0).toFloat()
-                ringPaint.strokeWidth = dp(2.2f)
-                ringPaint.color = 0xFF34D399.toInt()
-                ringPaint.alpha = (140 * (1f - pulse * 0.65f)).toInt().coerceIn(0, 255)
-                canvas.drawCircle(cx, cy, baseRadius + dp(2.5f) + dp(5f) * pulse, ringPaint)
+                ringPaint.strokeWidth = dp(2.5f)
+                ringPaint.color = 0xFF2F8BF0.toInt()
+                ringPaint.alpha = (150 * (1f - pulse * 0.65f)).toInt().coerceIn(0, 255)
+                canvas.drawCircle(cx, cy, baseRadius + dp(4f) + dp(5f) * pulse, ringPaint)
             }
 
             BubbleState.ERROR -> {
-                ringPaint.strokeWidth = dp(1.8f)
-                ringPaint.color = 0xFFF87171.toInt()
-                ringPaint.alpha = 190
-                canvas.drawCircle(cx, cy, baseRadius + dp(3f), ringPaint)
+                ringPaint.strokeWidth = dp(2.2f)
+                ringPaint.color = 0xFFDC2626.toInt()
+                ringPaint.alpha = 210
+                canvas.drawCircle(cx, cy, baseRadius + dp(4f), ringPaint)
             }
 
             BubbleState.IDLE -> {
                 ringPaint.strokeWidth = dp(1.5f)
-                ringPaint.color = 0xFF38BDF8.toInt()
-                ringPaint.alpha = 70
-                canvas.drawCircle(cx, cy, baseRadius + dp(3f), ringPaint)
+                ringPaint.color = 0xFF2F8BF0.toInt()
+                ringPaint.alpha = 60
+                canvas.drawCircle(cx, cy, baseRadius + dp(4f), ringPaint)
             }
         }
         ringPaint.alpha = 255
-    }
-
-    private fun drawMainCircle(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
-        val colors = when (state) {
-            BubbleState.IDLE -> intArrayOf(0xFF2DD4BF.toInt(), 0xFF0EA5E9.toInt())
-            BubbleState.LISTENING -> intArrayOf(0xFF38BDF8.toInt(), 0xFF2563EB.toInt())
-            BubbleState.THINKING -> intArrayOf(0xFF8B5CF6.toInt(), 0xFF4F46E5.toInt())
-            BubbleState.SPEAKING -> intArrayOf(0xFF34D399.toInt(), 0xFF0D9488.toInt())
-            BubbleState.ERROR -> intArrayOf(0xFFEF4444.toInt(), 0xFF991B1B.toInt())
-        }
-        fillPaint.style = Paint.Style.FILL
-        fillPaint.shader = LinearGradient(
-            cx - radius, cy - radius, cx + radius, cy + radius,
-            colors, null, Shader.TileMode.CLAMP
-        )
-        fillPaint.setShadowLayer(dp(6f), 0f, dp(3f), 0x99000000.toInt())
-        canvas.drawCircle(cx, cy, radius, fillPaint)
-        fillPaint.clearShadowLayer()
-        fillPaint.shader = null
-
-        ringPaint.color = 0x40FFFFFF.toInt()
-        ringPaint.alpha = 255
-        ringPaint.strokeWidth = dp(1f)
-        canvas.drawCircle(cx, cy, radius - dp(0.8f), ringPaint)
-    }
-
-    private fun drawMicGlyph(canvas: Canvas, cx: Float, cy: Float) {
-        val s = dp(0.98f)
-        val capWidth = 10.5f * s
-        val capHeight = 18f * s
-        val capTop = cy - 12.5f * s
-
-        micPaint.style = Paint.Style.FILL
-        micPaint.color = Color.WHITE
-        canvas.drawRoundRect(
-            cx - capWidth / 2f,
-            capTop,
-            cx + capWidth / 2f,
-            capTop + capHeight,
-            capWidth / 2f,
-            capWidth / 2f,
-            micPaint
-        )
-
-        micPaint.style = Paint.Style.STROKE
-        micPaint.strokeWidth = 2.3f * s
-        micPaint.strokeCap = Paint.Cap.ROUND
-        micPaint.strokeJoin = Paint.Join.ROUND
-        cradleRect.set(cx - 8.5f * s, cy - 5f * s, cx + 8.5f * s, cy + 9f * s)
-        canvas.drawArc(cradleRect, 0f, 180f, false, micPaint)
-        canvas.drawLine(cx, cy + 9f * s, cx, cy + 13f * s, micPaint)
-        canvas.drawLine(cx - 5.5f * s, cy + 13f * s, cx + 5.5f * s, cy + 13f * s, micPaint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

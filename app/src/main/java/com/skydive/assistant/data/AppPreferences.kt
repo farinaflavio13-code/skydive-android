@@ -17,6 +17,12 @@ enum class AgentEngine(val label: String) {
     LOCAL("Locale")
 }
 
+/** AUTO = the phone's speech recognition (more accurate); LOCAL = Vosk model on the device (offline). */
+enum class VoiceBackend(val label: String) {
+    AUTO("Automatico"),
+    LOCAL("Locale")
+}
+
 /** Mirrors Skydive's action speed: slower for watching, faster for power users. */
 enum class ActionSpeed(val label: String, val delayFactor: Float, val pointerMs: Long) {
     DELIBERATE("Deliberata", 1.35f, 260L),
@@ -27,7 +33,8 @@ enum class ActionSpeed(val label: String, val delayFactor: Float, val pointerMs:
 data class BehaviorSettings(
     val mode: AgentMode = AgentMode.DRIVE,
     val actionSpeed: ActionSpeed = ActionSpeed.BALANCED,
-    val engine: AgentEngine = AgentEngine.API
+    val engine: AgentEngine = AgentEngine.API,
+    val voiceBackend: VoiceBackend = VoiceBackend.AUTO
 )
 
 class AppPreferences(context: Context) {
@@ -46,7 +53,10 @@ class AppPreferences(context: Context) {
             ?: ActionSpeed.BALANCED,
         engine = prefs.getString(KEY_ENGINE, null)
             ?.let { name -> AgentEngine.entries.firstOrNull { it.name == name } }
-            ?: AgentEngine.API
+            ?: AgentEngine.API,
+        voiceBackend = prefs.getString(KEY_VOICE, null)
+            ?.let { name -> VoiceBackend.entries.firstOrNull { it.name == name } }
+            ?: VoiceBackend.AUTO
     )
 
     fun setMode(mode: AgentMode) {
@@ -64,9 +74,15 @@ class AppPreferences(context: Context) {
         _settings.value = _settings.value.copy(engine = engine)
     }
 
+    fun setVoiceBackend(backend: VoiceBackend) {
+        prefs.edit().putString(KEY_VOICE, backend.name).apply()
+        _settings.value = _settings.value.copy(voiceBackend = backend)
+    }
+
     private companion object {
         const val KEY_MODE = "mode"
         const val KEY_SPEED = "action_speed"
         const val KEY_ENGINE = "engine"
+        const val KEY_VOICE = "voice_backend"
     }
 }

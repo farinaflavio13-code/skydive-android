@@ -55,7 +55,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import com.skydive.assistant.data.ActionSpeed
 import com.skydive.assistant.data.AgentEngine
+import com.skydive.assistant.data.VoiceBackend
 import com.skydive.assistant.ui.theme.SkyBackground
+import com.skydive.assistant.ui.theme.SkyBlue
+import com.skydive.assistant.ui.theme.SkyBlueSoft
 import com.skydive.assistant.ui.theme.SkyCyan
 import com.skydive.assistant.ui.theme.SkyMuted
 import com.skydive.assistant.ui.theme.SkyOrange
@@ -81,6 +84,7 @@ fun SettingsScreen(
     var model by rememberSaveable { mutableStateOf(config.model) }
     var selectedSpeedName by rememberSaveable { mutableStateOf(behavior.actionSpeed.name) }
     var selectedEngineName by rememberSaveable { mutableStateOf(behavior.engine.name) }
+    var selectedVoiceName by rememberSaveable { mutableStateOf(behavior.voiceBackend.name) }
     var showKey by rememberSaveable { mutableStateOf(false) }
     var apiKeyError by rememberSaveable { mutableStateOf(false) }
     var baseUrlError by rememberSaveable { mutableStateOf(false) }
@@ -90,6 +94,8 @@ fun SettingsScreen(
         ?: ActionSpeed.BALANCED
     val selectedEngine = AgentEngine.entries.firstOrNull { it.name == selectedEngineName }
         ?: AgentEngine.API
+    val selectedVoice = VoiceBackend.entries.firstOrNull { it.name == selectedVoiceName }
+        ?: VoiceBackend.AUTO
 
     val saveSettings: () -> Unit = {
         val cleanKey = apiKey.trim()
@@ -103,6 +109,7 @@ fun SettingsScreen(
                 viewModel.saveConfig(cleanKey, cleanUrl, cleanModel)
                 viewModel.setEngine(selectedEngine)
                 viewModel.setActionSpeed(selectedSpeed)
+                viewModel.setVoiceBackend(selectedVoice)
                 Toast.makeText(context, "Impostazioni salvate", Toast.LENGTH_SHORT).show()
                 onBack()
             }
@@ -115,6 +122,7 @@ fun SettingsScreen(
             }
             viewModel.setEngine(selectedEngine)
             viewModel.setActionSpeed(selectedSpeed)
+            viewModel.setVoiceBackend(selectedVoice)
             Toast.makeText(context, "Impostazioni salvate", Toast.LENGTH_SHORT).show()
             onBack()
         }
@@ -336,9 +344,9 @@ fun SettingsScreen(
             }
 
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = Color(0xFF0B202E),
-                border = BorderStroke(1.dp, SkyOutline.copy(alpha = 0.5f))
+                shape = RoundedCornerShape(22.dp),
+                color = SkyBlueSoft,
+                border = BorderStroke(1.dp, SkyOutline)
             ) {
                 Row(
                     modifier = Modifier
@@ -349,7 +357,7 @@ fun SettingsScreen(
                     Icon(
                         imageVector = Icons.Rounded.Lock,
                         contentDescription = null,
-                        tint = SkyCyan,
+                        tint = SkyBlue,
                         modifier = Modifier.size(18.dp)
                     )
                     Column(Modifier.padding(start = 10.dp)) {
@@ -363,9 +371,12 @@ fun SettingsScreen(
                         Text(
                             text = "La API Key è cifrata sul dispositivo con Android Keystore e viene inviata " +
                                 "solo all'endpoint scelto. Con il motore Locale il modello gira sul telefono " +
-                                "e nessun dato esce dal dispositivo. Lo schermo viene letto come testo " +
-                                "dell'interfaccia: nessuna immagine o registrazione viene salvata. Usa " +
-                                "HTTPS; HTTP in chiaro è accettato solo per endpoint locali.",
+                                "e nessun dato esce dal dispositivo. Con il riconoscimento vocale Automatico " +
+                                "l'audio del microfono viene trascritto dal servizio vocale del telefono " +
+                                "(ad esempio Google); scegli Locale (Vosk) per tenere l'audio sul dispositivo. " +
+                                "Lo schermo viene letto come testo dell'interfaccia: nessuna immagine o " +
+                                "registrazione viene salvata. Usa HTTPS; HTTP in chiaro è accettato solo per " +
+                                "endpoint locali.",
                             color = SkyMuted,
                             fontSize = 12.sp,
                             lineHeight = 17.sp
@@ -446,6 +457,46 @@ fun SettingsScreen(
                 HorizontalDivider(color = SkyOutline.copy(alpha = 0.5f))
                 Spacer(Modifier.height(12.dp))
 
+                Text(
+                    text = "Riconoscimento vocale",
+                    color = SkyText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Come Skydive ascolta i comandi vocali.",
+                    color = SkyMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VoiceBackend.entries.forEach { backend ->
+                        SelectableChip(
+                            label = voiceBackendLabel(backend),
+                            selected = selectedVoice == backend,
+                            onClick = { selectedVoiceName = backend.name }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = voiceDescription(selectedVoice),
+                    color = SkyMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = SkyOutline.copy(alpha = 0.5f))
+                Spacer(Modifier.height(12.dp))
+
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(
                         imageVector = Icons.Rounded.Shield,
@@ -502,6 +553,16 @@ private fun isValidBaseUrl(url: String): Boolean {
 private fun engineDescription(engine: AgentEngine): String = when (engine) {
     AgentEngine.API -> "OpenAI o endpoint compatibile (es. DeepSeek) con la tua API Key. Capisce domande libere e sceglie i passaggi da solo."
     AgentEngine.LOCAL -> "Modello decisionale EmbeddingGemma 2 (MediaPipe) eseguito sul telefono: nessuna API Key e nessuna rete. Scarica circa 157 MB al primo comando. Apre app, tocca, scrive, scorre e usa torcia, batteria e posizione."
+}
+
+private fun voiceBackendLabel(backend: VoiceBackend): String = when (backend) {
+    VoiceBackend.AUTO -> "Sistema (consigliato)"
+    VoiceBackend.LOCAL -> "Locale (Vosk)"
+}
+
+private fun voiceDescription(backend: VoiceBackend): String = when (backend) {
+    VoiceBackend.AUTO -> "Usa il riconoscimento vocale del telefono (di solito Google), più preciso con nomi, app e frasi in italiano; su Android 13+ usa il riconoscimento sul dispositivo quando disponibile. Se il telefono non ha un servizio vocale, Skydive passa da solo al modello locale."
+    VoiceBackend.LOCAL -> "Vosk sul telefono: funziona sempre, anche senza rete, e nessun audio esce dal dispositivo. Meno preciso del riconoscimento del sistema, soprattutto con i nomi delle app."
 }
 
 private fun speedDescription(speed: ActionSpeed): String = when (speed) {

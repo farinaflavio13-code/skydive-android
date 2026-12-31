@@ -5,33 +5,43 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Sky badge -->
+    <!-- SkyDive cloud mark: white-blue scalloped cloud with the dark navy pointer. -->
+    <!-- Soft blue rim -->
+    <group>
+        <path android:fillColor="#C4E0FF" android:pathData="M54,28 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+        <path android:fillColor="#C4E0FF" android:pathData="M68.4,33.2 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+        <path android:fillColor="#C4E0FF" android:pathData="M76,45.5 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+        <path android:fillColor="#C4E0FF" android:pathData="M73.7,60.5 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+        <path android:fillColor="#C4E0FF" android:pathData="M64.4,72.3 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+        <path android:fillColor="#C4E0FF" android:pathData="M50.5,76.5 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+        <path android:fillColor="#C4E0FF" android:pathData="M38.5,69.5 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+        <path android:fillColor="#C4E0FF" android:pathData="M32,55.5 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+        <path android:fillColor="#C4E0FF" android:pathData="M37.5,40.5 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+        <path android:fillColor="#C4E0FF" android:pathData="M54,54 m-24,0 a24,24 0 1,0 48,0 a24,24 0 1,0 -48,0" />
+    </group>
+    <!-- White body -->
+    <group>
+        <path android:fillColor="#FFFFFF" android:pathData="M54,29.5 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+        <path android:fillColor="#FFFFFF" android:pathData="M68,34.6 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+        <path android:fillColor="#FFFFFF" android:pathData="M75.2,45.8 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+        <path android:fillColor="#FFFFFF" android:pathData="M73,60.2 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+        <path android:fillColor="#FFFFFF" android:pathData="M64.4,71 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+        <path android:fillColor="#FFFFFF" android:pathData="M51,75 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+        <path android:fillColor="#FFFFFF" android:pathData="M39.6,68.4 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+        <path android:fillColor="#FFFFFF" android:pathData="M33.4,55 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+        <path android:fillColor="#FFFFFF" android:pathData="M38.8,40.8 m-5.6,0 a5.6,5.6 0 1,0 11.2,0 a5.6,5.6 0 1,0 -11.2,0" />
+        <path android:fillColor="#FFFFFF" android:pathData="M54,54 m-23,0 a23,23 0 1,0 46,0 a23,23 0 1,0 -46,0" />
+    </group>
+    <!-- Light blue inner glow -->
     <path
-        android:fillColor="#2DD4BF"
-        android:pathData="M54,24 C70.57,24 84,37.43 84,54 C84,70.57 70.57,84 54,84 C37.43,84 24,70.57 24,54 C24,37.43 37.43,24 54,24 Z" />
+        android:fillColor="#D6ECFF"
+        android:pathData="M54,54 m-15,0 a15,15 0 1,0 30,0 a15,15 0 1,0 -30,0" />
+    <!-- Dark navy pointer -->
     <path
-        android:fillColor="#07131F"
-        android:pathData="M54,29 C67.81,29 79,40.19 79,54 C79,67.81 67.81,79 54,79 C40.19,79 29,67.81 29,54 C29,40.19 40.19,29 54,29 Z" />
-
-    <!-- Microphone -->
-    <path
-        android:fillColor="#F8FAFC"
-        android:pathData="M54,38 C49.03,38 45,42.03 45,47 L45,55 C45,59.97 49.03,64 54,64 C58.97,64 63,59.97 63,55 L63,47 C63,42.03 58.97,38 54,38 Z" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M40,53 C40,60.73 46.27,67 54,67 C61.73,67 68,60.73 68,53"
-        android:strokeColor="#F8FAFC"
+        android:fillColor="#0B2A6B"
+        android:strokeColor="#0B2A6B"
+        android:strokeWidth="4"
+        android:strokeLineJoin="round"
         android:strokeLineCap="round"
-        android:strokeWidth="3.5" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M54,67 L54,75 M46,76 L62,76"
-        android:strokeColor="#F8FAFC"
-        android:strokeLineCap="round"
-        android:strokeWidth="3.5" />
-
-    <!-- Warm SkyDive orange accent -->
-    <path
-        android:fillColor="#FF8A3D"
-        android:pathData="M72,32 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+        android:pathData="M52,43 C57,42 64,46 62,52 C60,56 56,61 52,66 C49,62 46,55 47,50 C47.5,46 49,43.5 52,43 Z" />
 </vector>

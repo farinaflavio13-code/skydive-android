@@ -2,34 +2,42 @@ package com.skydive.assistant.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val SkyBackground = Color(0xFF07131F)
-val SkySurface = Color(0xFF0D1F2D)
-val SkySurfaceHigh = Color(0xFF132B3D)
-val SkyOutline = Color(0xFF244255)
-val SkyTeal = Color(0xFF2DD4BF)
-val SkyCyan = Color(0xFF38BDF8)
-val SkyOrange = Color(0xFFFF8A3D)
-val SkyText = Color(0xFFF1F5F9)
-val SkyMuted = Color(0xFF94A3B8)
-val SkyGreen = Color(0xFF34D399)
-val SkyRed = Color(0xFFF87171)
-val SkyIndigo = Color(0xFFA78BFA)
+// SkyDive brand palette: clean white surfaces (like the ChatGPT desktop app) with the bright
+// SkyDive blue and the deep navy used by the cloud-and-pointer mark.
+val SkyBackground = Color(0xFFF7F8FA)
+val SkySurface = Color(0xFFFFFFFF)
+val SkySurfaceHigh = Color(0xFFEFF3F8)
+val SkyOutline = Color(0xFFE3E8EF)
+val SkyText = Color(0xFF0D0D0D)
+val SkyMuted = Color(0xFF6B7280)
+val SkyBlue = Color(0xFF2F8BF0)
+val SkyBlueDeep = Color(0xFF0B2A6B)
+val SkyBlueSky = Color(0xFF7CC4FF)
+val SkyBlueSoft = Color(0xFFEAF3FE)
+val SkyGreen = Color(0xFF16A34A)
+val SkyRed = Color(0xFFDC2626)
+val SkyOrange = Color(0xFFD97706)
+val SkyIndigo = Color(0xFF6366F1)
 
-private val SkyDiveColors = darkColorScheme(
-    primary = SkyTeal,
-    onPrimary = Color(0xFF042F2E),
-    primaryContainer = Color(0xFF0F3D3A),
-    onPrimaryContainer = Color(0xFFCCFBF1),
-    secondary = SkyOrange,
-    onSecondary = Color(0xFF3B1800),
-    secondaryContainer = Color(0xFF42210D),
-    onSecondaryContainer = Color(0xFFFFDBC8),
-    tertiary = SkyCyan,
-    onTertiary = Color(0xFF083344),
+// Older names kept as aliases of the SkyDive palette.
+val SkyTeal = SkyBlue
+val SkyCyan = SkyBlue
+
+private val SkyDiveColors = lightColorScheme(
+    primary = SkyBlue,
+    onPrimary = Color.White,
+    primaryContainer = SkyBlueSoft,
+    onPrimaryContainer = SkyBlueDeep,
+    secondary = SkyBlueDeep,
+    onSecondary = Color.White,
+    secondaryContainer = SkyBlueSoft,
+    onSecondaryContainer = SkyBlueDeep,
+    tertiary = SkyBlueSky,
+    onTertiary = SkyBlueDeep,
     background = SkyBackground,
     onBackground = SkyText,
     surface = SkySurface,
@@ -38,9 +46,9 @@ private val SkyDiveColors = darkColorScheme(
     onSurfaceVariant = SkyMuted,
     outline = SkyOutline,
     error = SkyRed,
-    onError = Color(0xFF450A0A),
-    errorContainer = Color(0xFF4C1D1D),
-    onErrorContainer = Color(0xFFFECACA)
+    onError = Color.White,
+    errorContainer = Color(0xFFFDECEC),
+    onErrorContainer = Color(0xFF7F1D1D)
 )
 
 @Composable

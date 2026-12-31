@@ -44,20 +44,7 @@ import kotlin.math.sqrt
  * system speech service, no API key and no network are needed while listening. The small Italian
  * model (about 47 MB) is downloaded once from alphacephei.com and kept in the app's files folder.
  */
-class LocalVoiceEngine(context: Context) {
-
-    interface Listener {
-        /** Download progress 0..100, or null while the model is being loaded/prepared. */
-        fun onPrepareProgress(percent: Int?)
-        fun onPrepared()
-        fun onPrepareError(message: String)
-        fun onPartialResult(text: String)
-        /** Loudness for the bubble animation, in the same 0..12 range of the old RMS callbacks. */
-        fun onLevel(level: Float)
-        fun onFinalResult(text: String)
-        fun onNoSpeech()
-        fun onListenError(message: String)
-    }
+class LocalVoiceEngine(context: Context) : VoiceEngine {
 
     private class SetupException(message: String) : Exception(message)
 
@@ -73,7 +60,7 @@ class LocalVoiceEngine(context: Context) {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    var listener: Listener? = null
+    override var listener: VoiceEngine.Listener? = null
 
     @Volatile private var model: Model? = null
     @Volatile private var preparing = false
@@ -91,13 +78,13 @@ class LocalVoiceEngine(context: Context) {
     private val zipFile: File get() = File(baseDir, "$MODEL_NAME.zip")
     private val partFile: File get() = File(baseDir, "$MODEL_NAME.zip.part")
 
-    val isReady: Boolean get() = model != null
-    val lastPrepareProgress: Int? get() = lastProgress
-    val isModelInstalled: Boolean
+    override val isReady: Boolean get() = model != null
+    override val lastPrepareProgress: Int? get() = lastProgress
+    override val isModelInstalled: Boolean
         get() = File(modelDir, ".ready").isFile && isModelFolder(modelDir)
 
     /** Downloads (when missing) and loads the model. Safe to call again after a failure. */
-    fun prepare() {
+    override fun prepare() {
         if (closed || model != null || preparing) return
         preparing = true
         lastProgress = null
@@ -299,7 +286,7 @@ class LocalVoiceEngine(context: Context) {
 
     /** Starts one recording + recognition session. Returns false when the model is not ready. */
     @SuppressLint("MissingPermission")
-    fun startListening(): Boolean {
+    override fun startListening(): Boolean {
         val loaded = model ?: return false
         if (closed) return false
         if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) !=
@@ -324,7 +311,7 @@ class LocalVoiceEngine(context: Context) {
     }
 
     /** Stops the session at once and drops every pending callback. */
-    fun cancelListening() {
+    override fun cancelListening() {
         stopSession()
     }
 
@@ -509,7 +496,7 @@ class LocalVoiceEngine(context: Context) {
         }
     }
 
-    fun shutdown() {
+    override fun shutdown() {
         closed = true
         stopSession()
         prepareJob?.cancel()

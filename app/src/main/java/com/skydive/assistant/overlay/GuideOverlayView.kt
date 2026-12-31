@@ -45,6 +45,11 @@ class GuideOverlayView(context: Context) : View(context) {
         textSize = sp(14f)
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
+    private val pointerPaintStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
     private val arrowPath = Path()
     private val pointerPath = Path()
     private val labelRect = RectF()
@@ -159,10 +164,10 @@ class GuideOverlayView(context: Context) : View(context) {
         val viewWidth = width.toFloat().takeIf { it > 0f } ?: (cx + radius + dp(90f))
         val viewHeight = height.toFloat().takeIf { it > 0f } ?: (cy + radius + dp(120f))
 
-        // Warm highlight circle.
-        fillPaint.color = 0x38FF8A3D.toInt()
+        // SkyDive blue highlight circle.
+        fillPaint.color = 0x382F8BF0.toInt()
         canvas.drawCircle(cx, cy, radius, fillPaint)
-        strokePaint.color = 0xFFFF8A3D.toInt()
+        strokePaint.color = 0xFF2F8BF0.toInt()
         strokePaint.strokeWidth = dp(3.5f)
         canvas.drawCircle(cx, cy, radius, strokePaint)
         strokePaint.color = 0xCCFFFFFF.toInt()
@@ -187,7 +192,7 @@ class GuideOverlayView(context: Context) : View(context) {
         strokePaint.color = 0xCCFFFFFF.toInt()
         strokePaint.strokeWidth = dp(6f)
         canvas.drawLine(startX, startY, endX, endY, strokePaint)
-        strokePaint.color = 0xFFFF8A3D.toInt()
+        strokePaint.color = 0xFF2F8BF0.toInt()
         strokePaint.strokeWidth = dp(3f)
         canvas.drawLine(startX, startY, endX - ux * dp(4f), endY - uy * dp(4f), strokePaint)
 
@@ -201,7 +206,7 @@ class GuideOverlayView(context: Context) : View(context) {
         arrowPath.lineTo(baseX + perpX * halfWidth, baseY + perpY * halfWidth)
         arrowPath.lineTo(baseX - perpX * halfWidth, baseY - perpY * halfWidth)
         arrowPath.close()
-        fillPaint.color = 0xFFFF8A3D.toInt()
+        fillPaint.color = 0xFF2F8BF0.toInt()
         canvas.drawPath(arrowPath, fillPaint)
         strokePaint.color = 0xCCFFFFFF.toInt()
         strokePaint.strokeWidth = dp(1.5f)
@@ -227,11 +232,11 @@ class GuideOverlayView(context: Context) : View(context) {
         }
 
         labelRect.set(labelX, labelY, labelX + labelWidth, labelY + labelHeight)
-        fillPaint.color = 0xF20D1F2D.toInt()
-        canvas.drawRoundRect(labelRect, dp(11f), dp(11f), fillPaint)
-        strokePaint.color = 0xFFFF8A3D.toInt()
+        fillPaint.color = 0xF20B1730.toInt()
+        canvas.drawRoundRect(labelRect, dp(16f), dp(16f), fillPaint)
+        strokePaint.color = 0xFF2F8BF0.toInt()
         strokePaint.strokeWidth = dp(1.5f)
-        canvas.drawRoundRect(labelRect, dp(11f), dp(11f), strokePaint)
+        canvas.drawRoundRect(labelRect, dp(16f), dp(16f), strokePaint)
         val baseline = labelY + labelHeight / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
         canvas.drawText(label, labelX + padH, baseline, textPaint)
     }
@@ -250,7 +255,7 @@ class GuideOverlayView(context: Context) : View(context) {
 
         ringPaint().apply {
             strokeWidth = dp(3f)
-            color = 0xFFFF8A3D.toInt()
+            color = 0xFF2F8BF0.toInt()
             this.alpha = alpha
         }.also { canvas.drawCircle(rippleX, rippleY, radius, it) }
 
@@ -267,23 +272,23 @@ class GuideOverlayView(context: Context) : View(context) {
 
     private fun drawPointer(canvas: Canvas) {
         if (!pointerVisible) return
-        val u = dp(0.78f)
+        val u = dp(0.8f)
         pointerPath.reset()
         pointerPath.moveTo(pointerX, pointerY)
-        pointerPath.lineTo(pointerX, pointerY + 22f * u)
-        pointerPath.lineTo(pointerX + 5.3f * u, pointerY + 17.3f * u)
-        pointerPath.lineTo(pointerX + 9f * u, pointerY + 25.5f * u)
-        pointerPath.lineTo(pointerX + 12.6f * u, pointerY + 23.8f * u)
-        pointerPath.lineTo(pointerX + 9f * u, pointerY + 15.8f * u)
-        pointerPath.lineTo(pointerX + 15.8f * u, pointerY + 15.4f * u)
+        pointerPath.lineTo(pointerX, pointerY + 21f * u)
+        pointerPath.lineTo(pointerX + 5.2f * u, pointerY + 16.4f * u)
+        pointerPath.lineTo(pointerX + 8.8f * u, pointerY + 24f * u)
+        pointerPath.lineTo(pointerX + 12.4f * u, pointerY + 22.3f * u)
+        pointerPath.lineTo(pointerX + 8.8f * u, pointerY + 14.9f * u)
+        pointerPath.lineTo(pointerX + 15.4f * u, pointerY + 14.5f * u)
         pointerPath.close()
 
-        fillPaint.color = 0xFFFF8A3D.toInt()
+        fillPaint.color = 0xFF0B2A6B.toInt()
         fillPaint.style = Paint.Style.FILL
+        pointerPaintStroke.color = Color.WHITE
+        pointerPaintStroke.strokeWidth = dp(2.2f)
+        canvas.drawPath(pointerPath, pointerPaintStroke)
         canvas.drawPath(pointerPath, fillPaint)
-        strokePaint.color = Color.WHITE
-        strokePaint.strokeWidth = dp(2f)
-        canvas.drawPath(pointerPath, strokePaint)
     }
 
     companion object {

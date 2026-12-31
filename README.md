@@ -33,14 +33,22 @@ testuale della UI prima e dopo ogni azione e risponde a turni vocali.
 
 ## Funzionalità
 
-### Overlay flottante e HUD
-- **Bolla microfono flottante** trascinabile, disegnata a mano (nessuna libreria UI esterna):
+### Interfaccia in stile OpenAI Skydive
+- **Marchio**: nuvoletta bianca e azzurra con il puntatore blu scuro, disegnata in codice (logo
+  dell'app, dashboard, bolla, barra e icona di notifica). Palette bianca e azzurra SkyDive, come
+  l'app desktop ChatGPT.
+- **Bolla flottante** trascinabile con il marchio SkyDive (nessuna libreria UI esterna):
   - **1 tocco**: avvia l'ascolto; se sta ascoltando lo annulla, se l'agente sta pensando annulla il
     comando, se sta parlando interrompe e riascolta.
   - **doppio tocco**: chiude l'overlay e il servizio.
-  - animazioni per ascolto (anello reattivo al volume del microfono), ragionamento, risposta ed errore.
-- **HUD superiore** in stile Skydive: marchio, modalità attiva, stato, trascrizione parziale in tempo
-  reale, risposta e pulsante **Stop**.
+  - animazioni per ascolto (anello azzurro reattivo al volume del microfono), ragionamento, risposta
+    ed errore.
+- **Barra SkyDive** in alto al centro, come nell'originale: pillola bianca con il marchio, testo del
+  comando o trascrizione in tempo reale, pulsante tondo del microfono (toccalo per parlare o
+  fermare l'ascolto), pulsante **Stop** e **✕** per chiudere l'overlay. Conferma inline
+  (`Annulla` / `Esegui`) per le azioni sensibili.
+- **Puntatore e annotazioni**: cursore blu scuro con bordo bianco, cerchio e freccia azzurri,
+  etichette blu notte.
 - **Conferma inline** nell'HUD (`Annulla` / `Esegui`, timeout 10 s) per inviare, pagare, acquistare,
   eliminare, chiamare, installare, pubblicare, condividere, confermare e azioni simili.
 - **Layer puntatore/annotazioni** trasparente ai tocchi: freccia SkyDive animata, onda al tocco,
@@ -61,7 +69,9 @@ testuale della UI prima e dopo ogni azione e risponde a turni vocali.
     (`LocationManager` + `LocationManagerCompat`).
 
 ### Loop agente AI
-1. Comando vocale trascritto **in locale sul telefono** (Vosk, modello italiano) o testo parziale mostrato nell'HUD.
+1. Comando vocale trascritto dal **riconoscimento vocale del telefono** (di solito Google, molto più
+   preciso; su Android 13+ usa il riconoscimento on-device quando disponibile) oppure dal modello
+   **Vosk locale** (Impostazioni → Riconoscimento vocale → Locale). Il testo parziale appare nella barra.
 2. Istantanea JSON della schermata (`AccessibilityService`).
 3. Chiamata a `/chat/completions` con Function Calling e tool in base alla modalità.
 4. Esecuzione dell'azione, attesa di stabilizzazione, nuova istantanea e verifica del risultato.
@@ -100,10 +110,12 @@ Tool disponibili in **Guida**: `annotate_screen`, `clear_annotations`, `get_batt
   modello è incerto.
 
 ### Dashboard e impostazioni
-- Dashboard Material 3 scura: stato del motore AI, selettore modalità **Drive / Guida**, pulsante
-  **Avvia / Chiudi SkyDive Overlay**, stato degli accessi con pulsanti rapidi (Microfono, Overlay,
-  Accessibilità, Posizione, Notifiche su Android 13+), cronologia espandibile con log azioni.
-- Impostazioni: selettore motore **API / Locale**, API Key (mostrata mascherata), modello con chip
+- Dashboard chiara in stile SkyDive: scheda azzurra con il marchio e il pulsante **Avvia / Chiudi
+  Skydive**, selettore modalità **Drive / Guida**, stato del motore AI, stato degli accessi con
+  pulsanti rapidi (Microfono, Overlay, Accessibilità, Posizione, Notifiche su Android 13+),
+  cronologia espandibile con log azioni.
+- Impostazioni: selettore motore **API / Locale**, riconoscimento vocale **Sistema / Locale (Vosk)**,
+  API Key (mostrata mascherata), modello con chip
   suggeriti (`gpt-4o-mini`, `gpt-4o`, `gpt-4.1-mini`, `gpt-4.1`) e nome personalizzabile, URL base
   personalizzabile, velocità azioni (Deliberata / Bilanciata / Rapida), note su privacy e
   protezioni.
@@ -148,9 +160,10 @@ caricato come artifact **`skydive-debug-apk`**.
      Impostazioni app → ⋮ → *Consenti impostazioni limitate*).
    - Opzionali: **Posizione** (per `get_location`) e **Notifiche** (Android 13+).
 4. Scegli **Drive** (agisce) o **Guida** (mostra dove toccare) e tocca **Avvia SkyDive Overlay**.
-5. Apri un'app qualsiasi, tocca la bolla e parla in italiano. Al primo comando SkyDive scarica il
-   modello vocale locale (circa 47 MB); con il motore Locale scarica anche il modello decisionale
-   (circa 157 MB). Serve la connessione solo per i download. Esempi:
+5. Apri un'app qualsiasi, tocca la bolla (o il microfono nella barra in alto) e parla in italiano.
+   Con il riconoscimento Automatico si usa il servizio vocale del telefono; con Locale (Vosk) al
+   primo comando SkyDive scarica il modello vocale (circa 47 MB). Con il motore Locale scarica anche
+   il modello decisionale (circa 157 MB). Esempi:
    - «Apri WhatsApp», «Tocca Invia», «Scrivi ciao a mamma» (funzionano anche in Locale)
    - «Scatta una foto», «Scorri in basso»
    - «Cerca gatti su Chrome» (in Drive con motore API: apre Chrome, tocca la barra, scrive e cerca)
@@ -177,9 +190,12 @@ caricato come artifact **`skydive-debug-apk`**.
 - HUD e bolla sono finestre dell'overlay: se un controllo dell'app si trova esattamente sotto di
   esse, il tocco viene ricevuto dall'overlay e non dall'app. In quel caso l'agente se ne accorge
   dalla nuova istantanea e può cambiare schermata o scorrere.
-- La trascrizione vocale è **locale** (Vosk, modello italiano `vosk-model-small-it-0.22`, Apache 2.0):
-  al primo uso SkyDive scarica il modello (~47 MB) da alphacephei.com, poi funziona senza rete e
-  senza API Key. L'audio non viene inviato ad alcun servizio. Il TTS usa la voce del dispositivo.
+- Riconoscimento vocale **Automatico** (predefinito): usa il servizio vocale del telefono (ad
+  esempio Google), molto più preciso del modello locale; l'audio viene trascritto da quel servizio
+  secondo le sue regole. Su Android 13+ SkyDive preferisce il riconoscimento on-device quando
+  disponibile. Scegliendo **Locale (Vosk)** in Impostazioni l'audio resta sul telefono (nessuna
+  rete, nessuna API Key): Vosk usa il modello italiano `vosk-model-small-it-0.22` (Apache 2.0),
+  scaricato al primo uso (~47 MB) da alphacephei.com. Il TTS usa la voce del dispositivo.
 - Con il motore **Locale** il comando, l'istantanea della schermata e il modello restano sul
   telefono: nessun dato viene inviato a un provider AI. La connessione serve solo per scaricare una
   volta i modelli (Vosk e EmbeddingGemma 2 da Hugging Face).
@@ -207,6 +223,8 @@ app/src/main/java/com/skydive/assistant/
 │   ├── ToolResult.kt
 │   └── DeviceController.kt       Torcia, batteria, posizione GPS
 ├── voice/
+│   ├── VoiceEngine.kt            Interfaccia comune dei riconoscitori vocali
+│   ├── SystemVoiceEngine.kt      Riconoscimento del telefono (Google / on-device)
 │   └── LocalVoiceEngine.kt       Riconoscimento vocale locale (Vosk): download modello, microfono
 ├── decision/
 │   ├── LocalDecisionEngine.kt    Modello decisionale locale (MediaPipe Decision Maker + EmbeddingGemma 2)
