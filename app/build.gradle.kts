@@ -13,11 +13,16 @@ android {
         applicationId = "com.skydive.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.2"
 
         vectorDrawables {
             useSupportLibrary = true
+        }
+
+        ndk {
+            // Real phones are ARM; skip the emulator ABIs to keep the APK smaller.
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
@@ -72,6 +77,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.security:security-crypto:1.1.0")
+
+    // On-device speech recognition (Vosk) and its JNI bridge (JNA).
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

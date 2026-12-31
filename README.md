@@ -60,7 +60,7 @@ testuale della UI prima e dopo ogni azione e risponde a turni vocali.
     (`LocationManager` + `LocationManagerCompat`).
 
 ### Loop agente AI
-1. Comando vocale (`SpeechRecognizer`) o testo parziale mostrato nell'HUD.
+1. Comando vocale trascritto **in locale sul telefono** (Vosk, modello italiano) o testo parziale mostrato nell'HUD.
 2. Istantanea JSON della schermata (`AccessibilityService`).
 3. Chiamata a `/chat/completions` con Function Calling e tool in base alla modalità.
 4. Esecuzione dell'azione, attesa di stabilizzazione, nuova istantanea e verifica del risultato.
@@ -121,7 +121,8 @@ caricato come artifact **`skydive-debug-apk`**.
      Impostazioni app → ⋮ → *Consenti impostazioni limitate*).
    - Opzionali: **Posizione** (per `get_location`) e **Notifiche** (Android 13+).
 4. Scegli **Drive** (agisce) o **Guida** (mostra dove toccare) e tocca **Avvia SkyDive Overlay**.
-5. Apri un'app qualsiasi, tocca la bolla e parla. Esempi:
+5. Apri un'app qualsiasi, tocca la bolla e parla in italiano. Al primo comando SkyDive scarica il
+   modello vocale locale (circa 47 MB): serve la connessione solo per quel download. Esempi:
    - «Apri WhatsApp»
    - «Scorri in basso»
    - «Cerca gatti su Chrome» (in Drive: apre Chrome, tocca la barra, scrive e cerca)
@@ -148,7 +149,9 @@ caricato come artifact **`skydive-debug-apk`**.
 - HUD e bolla sono finestre dell'overlay: se un controllo dell'app si trova esattamente sotto di
   esse, il tocco viene ricevuto dall'overlay e non dall'app. In quel caso l'agente se ne accorge
   dalla nuova istantanea e può cambiare schermata o scorrere.
-- Il riconoscimento vocale e il TTS usano i servizi del dispositivo (possono richiedere rete).
+- La trascrizione vocale è **locale** (Vosk, modello italiano `vosk-model-small-it-0.22`, Apache 2.0):
+  al primo uso SkyDive scarica il modello (~47 MB) da alphacephei.com, poi funziona senza rete e
+  senza API Key. L'audio non viene inviato ad alcun servizio. Il TTS usa la voce del dispositivo.
 - Non è un port del protocollo Skydive di OpenAI: niente video/audio live, niente login ChatGPT,
   niente sessioni cloud. La lettura della UI è testuale; app con canvas/WebGL senza nodi accessibili
   possono essere lette solo in parte.
@@ -172,6 +175,8 @@ app/src/main/java/com/skydive/assistant/
 ├── control/
 │   ├── ToolResult.kt
 │   └── DeviceController.kt       Torcia, batteria, posizione GPS
+├── voice/
+│   └── LocalVoiceEngine.kt       Riconoscimento vocale locale (Vosk): download modello, microfono
 ├── agent/
 │   ├── AgentModels.kt
 │   ├── ToolDefinitions.kt        Schema tool, prompt Drive/Guida, SafetyPolicy
@@ -201,6 +206,8 @@ app/src/main/java/com/skydive/assistant/
 - [junaidaliruk/skim](https://github.com/junaidaliruk/skim) — alternativa leggera con guida sullo schermo
 - [ikykalok/SkyDive-App](https://github.com/ikykalok/SkyDive-App) — app Android SkyDive con HUD e modalità Drive/Guida
 - [droidrun/mobilerun-portal](https://github.com/droidrun/mobilerun-portal) — servizio Accessibilità e overlay
+- [alphacep/vosk-api](https://github.com/alphacep/vosk-api) — riconoscimento vocale offline (Apache-2.0);
+  modello italiano `vosk-model-small-it-0.22` di Alpha Cephei
 
 Nessun codice di questi progetti è stato copiato: l'implementazione è originale e indipendente.
 SkyDive, ChatGPT e OpenAI sono marchi dei rispettivi proprietari.

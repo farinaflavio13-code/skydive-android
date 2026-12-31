@@ -14,15 +14,11 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
@@ -37,6 +33,7 @@ import com.skydive.assistant.agent.SkyDiveAgent
 import com.skydive.assistant.appContainer
 import com.skydive.assistant.data.AgentMode
 import com.skydive.assistant.ui.MainActivity
+import com.skydive.assistant.voice.LocalVoiceEngine
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +54,7 @@ import kotlin.math.min
 /**
  * Foreground service that owns every SkyDive overlay: the draggable mic bubble, the top HUD with
  * Stop/confirmation, and the touch-through pointer/annotation layer. It also runs the voice loop
- * (SpeechRecognizer -> agent -> TextToSpeech).
+ * (local microphone + Vosk recognition -> agent -> TextToSpeech).
  */
 class FloatingMicService : Service(), OverlayHandler {
 
@@ -75,11 +72,9 @@ class FloatingMicService : Service(), OverlayHandler {
     private var hudView: HudView? = null
     private var hudParams: WindowManager.LayoutParams? = null
 
-    private var speechRecognizer: SpeechRecognizer? = null
-    private var recognizerActive = false
-    private var listenRetryUsed = false
-    private var pendingListenStart: Runnable? = null
-    private var listenWatchdog: Runnable? = null
+    private var voiceEngine: LocalVoiceEngine? = null
+    private var awaitingEngine = false
+    private var pendingRecordStart: Runnable? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var ttsFailed = false
@@ -139,7 +134,11 @@ class FloatingMicService : Service(), OverlayHandler {
 
         OverlayEffects.handler = this
         initTts()
-        prepareRecognizer()
+        voiceEngine = LocalVoiceEngine(this).also {
+            it.listener = voiceListener
+            // Warm up the local model when it is already installed; otherwise download it on first tap.
+            if (it.isModelInstalled) it.prepare()
+        }
         runningState.value = true
     }
 
@@ -174,7 +173,9 @@ class FloatingMicService : Service(), OverlayHandler {
         finishConfirmation(false)
         agentJob?.cancel()
         agentJob = null
-        destroyRecognizer()
+        awaitingEngine = false
+        voiceEngine?.shutdown()
+        voiceEngine = null
         pendingSpeech = null
         currentUtteranceId = null
         runCatching { tts?.stop() }
@@ -452,7 +453,7 @@ class FloatingMicService : Service(), OverlayHandler {
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Voice recognition
+    // Voice recognition (on-device, Italian)
     // ---------------------------------------------------------------------------------------------
 
     private fun startListening() {
@@ -466,10 +467,6 @@ class FloatingMicService : Service(), OverlayHandler {
             PackageManager.PERMISSION_GRANTED
         ) {
             announceError("Manca il permesso del microfono. Concedilo dalla dashboard di SkyDive.")
-            return
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            announceError("Il riconoscimento vocale non è disponibile su questo telefono. Attiva un servizio di riconoscimento vocale.")
             return
         }
 
@@ -487,251 +484,136 @@ class FloatingMicService : Service(), OverlayHandler {
         OverlayEffects.clearTransientEffects()
 
         val hint = if (behavior.mode == AgentMode.DRIVE) {
-            "Parla ora: eseguirò il comando."
+            "Parla ora in italiano: eseguirò il comando."
         } else {
-            "Parla ora: ti mostrerò dove toccare."
+            "Parla ora in italiano: ti mostrerò dove toccare."
         }
         lastCaption = hint
         setBubbleState(BubbleState.LISTENING)
         hudView?.showStatus(activeModeLabel, "Ascolto…", hint, HudView.COLOR_LISTENING)
         updateNotification("In ascolto…")
 
-        listenRetryUsed = false
-        scheduleRecognition(if (hadSpeech) TTS_RELEASE_DELAY_MS else 0L)
+        scheduleRecording(if (hadSpeech) TTS_RELEASE_DELAY_MS else 0L)
     }
 
-    private fun buildRecognizerIntent(): Intent {
-        val localeTag = Locale.getDefault().toLanguageTag()
-        return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-        }
-    }
-
-    private fun scheduleRecognition(delayMs: Long) {
-        stopPendingListenStart()
+    private fun scheduleRecording(delayMs: Long) {
+        cancelPendingRecordStart()
         val runnable = Runnable {
-            pendingListenStart = null
+            pendingRecordStart = null
             if (isDestroyed || bubbleState != BubbleState.LISTENING) return@Runnable
-            beginRecognition()
+            beginRecording()
         }
         if (delayMs > 0L) {
-            pendingListenStart = runnable
+            pendingRecordStart = runnable
             mainHandler.postDelayed(runnable, delayMs)
         } else {
             runnable.run()
         }
     }
 
-    private fun beginRecognition() {
-        val recognizer = ensureRecognizer()
-        if (recognizer == null) {
-            announceError("Impossibile avviare il riconoscimento vocale. Riprova.")
+    private fun cancelPendingRecordStart() {
+        pendingRecordStart?.let { mainHandler.removeCallbacks(it) }
+        pendingRecordStart = null
+    }
+
+    private fun beginRecording() {
+        val engine = voiceEngine
+        if (engine == null) {
+            announceError("Riconoscitore vocale non disponibile. Riavvia SkyDive e riprova.")
             return
         }
-        try {
-            recognizerActive = true
-            recognizer.startListening(buildRecognizerIntent())
-            startListenWatchdog()
-        } catch (e: Exception) {
-            destroyRecognizer()
-            announceError("Impossibile avviare il riconoscimento vocale: ${e.message ?: "errore sconosciuto"}.")
+        if (engine.isReady) {
+            awaitingEngine = false
+            lastCaption = "Parla ora…"
+            hudView?.showStatus(activeModeLabel, "Ascolto…", lastCaption, HudView.COLOR_LISTENING)
+            if (!engine.startListening()) {
+                announceError("Errore del microfono. Controlla che non sia usato da un'altra app.")
+            }
+            return
         }
+        awaitingEngine = true
+        showPreparing(engine.lastPrepareProgress)
+        engine.prepare()
     }
 
-    /**
-     * One SpeechRecognizer is created once and reused for every command. Creating and destroying it
-     * at every tap leaves the system speech service stuck: the first command works, the next ones
-     * hear nothing.
-     */
-    private fun ensureRecognizer(): SpeechRecognizer? {
-        speechRecognizer?.let { return it }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) return null
-        return try {
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            recognizer.setRecognitionListener(recognitionListener)
-            speechRecognizer = recognizer
-            recognizer
-        } catch (e: Exception) {
-            speechRecognizer = null
-            null
+    private fun showPreparing(percent: Int?) {
+        val caption = when {
+            percent == null -> "Preparo il riconoscitore vocale locale…"
+            percent < 100 -> "Scarico il modello vocale… $percent%"
+            else -> "Installo il modello vocale…"
         }
+        lastCaption = caption
+        hudView?.showStatus(activeModeLabel, "Preparo…", caption, HudView.COLOR_THINKING)
     }
 
-    /** Binds the recognizer ahead of time, so it is connected before the user taps the bubble. */
-    private fun prepareRecognizer() {
-        if (isDestroyed) return
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
-            PackageManager.PERMISSION_GRANTED
-        ) return
-        ensureRecognizer()
-    }
-
-    /** Ends the current command without destroying the recognizer, so it can be reused. */
+    /** Ends the current command without closing the model, so the next tap is ready at once. */
     private fun cancelListening() {
-        stopPendingListenStart()
-        stopListenWatchdog()
-        val recognizer = speechRecognizer
-        val wasActive = recognizerActive
-        recognizerActive = false
-        if (recognizer != null && wasActive) {
-            runCatching { recognizer.cancel() }
-        }
-    }
-
-    private fun destroyRecognizer() {
-        stopPendingListenStart()
-        stopListenWatchdog()
-        val recognizer = speechRecognizer
-        speechRecognizer = null
-        recognizerActive = false
-        if (recognizer != null) {
-            runCatching { recognizer.cancel() }
-            runCatching { recognizer.destroy() }
-        }
-    }
-
-    /** Recovers when startListening is dropped and the speech service never sends a callback. */
-    private fun startListenWatchdog() {
-        stopListenWatchdog()
-        val runnable = Runnable {
-            listenWatchdog = null
-            if (bubbleState != BubbleState.LISTENING || !recognizerActive) return@Runnable
-            destroyRecognizer()
-            bubbleView?.setRms(0f)
-            announceError("Non ho sentito nessun comando. Tocca la bolla e riprova.")
-        }
-        listenWatchdog = runnable
-        mainHandler.postDelayed(runnable, LISTEN_READY_TIMEOUT_MS)
-    }
-
-    private fun stopListenWatchdog() {
-        listenWatchdog?.let { mainHandler.removeCallbacks(it) }
-        listenWatchdog = null
-    }
-
-    private fun stopPendingListenStart() {
-        pendingListenStart?.let { mainHandler.removeCallbacks(it) }
-        pendingListenStart = null
+        cancelPendingRecordStart()
+        awaitingEngine = false
+        voiceEngine?.cancelListening()
     }
 
     private fun announceError(message: String) {
         cancelListening()
         bubbleView?.setRms(0f)
         speak(message, isError = true)
-        prepareRecognizer()
     }
 
-    private val recognitionListener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {
-            if (bubbleState == BubbleState.LISTENING) {
-                stopListenWatchdog()
+    private val voiceListener = object : LocalVoiceEngine.Listener {
+        override fun onPrepareProgress(percent: Int?) {
+            if (bubbleState == BubbleState.LISTENING && awaitingEngine) {
+                showPreparing(percent)
+            }
+        }
+
+        override fun onPrepared() {
+            if (isDestroyed) return
+            if (bubbleState == BubbleState.LISTENING && awaitingEngine) {
+                awaitingEngine = false
                 lastCaption = "Parla ora…"
                 hudView?.showStatus(activeModeLabel, "Ascolto…", lastCaption, HudView.COLOR_LISTENING)
+                updateNotification("In ascolto…")
+                if (voiceEngine?.startListening() != true) {
+                    announceError("Errore del microfono. Controlla che non sia usato da un'altra app.")
+                }
             }
         }
 
-        override fun onBeginningOfSpeech() {
+        override fun onPrepareError(message: String) {
+            if (bubbleState == BubbleState.LISTENING && awaitingEngine) {
+                announceError(message)
+            }
+        }
+
+        override fun onPartialResult(text: String) {
+            if (bubbleState != BubbleState.LISTENING || awaitingEngine) return
+            lastCaption = text
+            hudView?.showStatus(activeModeLabel, "Ascolto…", text, HudView.COLOR_LISTENING)
+        }
+
+        override fun onLevel(level: Float) {
             if (bubbleState == BubbleState.LISTENING) {
-                stopListenWatchdog()
+                bubbleView?.setRms(level)
             }
         }
 
-        override fun onRmsChanged(rmsdB: Float) {
-            if (bubbleState == BubbleState.LISTENING) {
-                stopListenWatchdog()
-                bubbleView?.setRms(rmsdB)
-            }
-        }
-
-        override fun onBufferReceived(buffer: ByteArray?) = Unit
-
-        override fun onEndOfSpeech() {
-            if (bubbleState == BubbleState.LISTENING) {
-                hudView?.showStatus(activeModeLabel, "Elaboro…", null, HudView.COLOR_THINKING)
-            }
-        }
-
-        override fun onError(error: Int) {
+        override fun onFinalResult(text: String) {
             if (bubbleState != BubbleState.LISTENING) return
-            recognizerActive = false
-            stopListenWatchdog()
             bubbleView?.setRms(0f)
-
-            val retryable = error == SpeechRecognizer.ERROR_CLIENT ||
-                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
-            if (retryable && !listenRetryUsed) {
-                listenRetryUsed = true
-                destroyRecognizer()
-                prepareRecognizer()
-                scheduleRecognition(RECOGNIZER_RETRY_DELAY_MS)
-                return
-            }
-            if (retryable || error == SpeechRecognizer.ERROR_AUDIO) {
-                destroyRecognizer()
-            }
-
-            val message = when (error) {
-                SpeechRecognizer.ERROR_NO_MATCH,
-                SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                    "Non ho sentito nessun comando. Tocca la bolla e riprova."
-
-                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                    "Manca il permesso del microfono. Concedilo dalla dashboard di SkyDive."
-
-                SpeechRecognizer.ERROR_NETWORK,
-                SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                    "Il riconoscimento vocale non ha rete. Controlla la connessione e riprova."
-
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
-                    "Il riconoscimento vocale è occupato. Riprova tra un istante."
-
-                SpeechRecognizer.ERROR_AUDIO ->
-                    "Errore del microfono. Controlla che non sia usato da un'altra app."
-
-                SpeechRecognizer.ERROR_SERVER ->
-                    "Il servizio di riconoscimento vocale ha restituito un errore. Riprova."
-
-                else ->
-                    "Riconoscimento vocale non riuscito. Tocca la bolla e riprova."
-            }
-            announceError(message)
-        }
-
-        override fun onResults(results: Bundle?) {
-            if (bubbleState != BubbleState.LISTENING) return
-            recognizerActive = false
-            stopListenWatchdog()
-            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                ?.firstOrNull()
-                ?.trim()
-                .orEmpty()
-            bubbleView?.setRms(0f)
-            if (text.isBlank()) {
-                announceError("Non ho sentito nessun comando. Tocca la bolla e riprova.")
-                return
-            }
             startAgent(text)
         }
 
-        override fun onPartialResults(partialResults: Bundle?) {
-            if (bubbleState != BubbleState.LISTENING) return
-            stopListenWatchdog()
-            val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                ?.firstOrNull()
-                ?.trim()
-                .orEmpty()
-            if (partial.isNotBlank()) {
-                lastCaption = partial
-                hudView?.showStatus(activeModeLabel, "Ascolto…", partial, HudView.COLOR_LISTENING)
+        override fun onNoSpeech() {
+            if (bubbleState == BubbleState.LISTENING) {
+                announceError("Non ho sentito nessun comando. Tocca la bolla e riprova.")
             }
         }
 
-        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        override fun onListenError(message: String) {
+            if (bubbleState == BubbleState.LISTENING) {
+                announceError(message)
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -990,9 +872,7 @@ class FloatingMicService : Service(), OverlayHandler {
         private const val NOTIFICATION_TEXT = "Tocca la bolla per parlare. Doppio tocco per chiudere."
         private const val INITIAL_CAPTION = "Tocca la bolla e parla. Doppio tocco per chiudere."
         private const val CONFIRM_TIMEOUT_MS = 10_000L
-        private const val TTS_RELEASE_DELAY_MS = 220L
-        private const val RECOGNIZER_RETRY_DELAY_MS = 350L
-        private const val LISTEN_READY_TIMEOUT_MS = 6_000L
+        private const val TTS_RELEASE_DELAY_MS = 350L
 
         private val CODE_BLOCK_REGEX = Regex("```[\\s\\S]*?```")
         private val MD_LINK_REGEX = Regex("\\[([^]]+)]\\([^)]*\\)")
