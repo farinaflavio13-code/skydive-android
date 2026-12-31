@@ -11,6 +11,12 @@ enum class AgentMode(val label: String) {
     GUIDE("Guida")
 }
 
+/** API = OpenAI-compatible cloud endpoint with an API key. LOCAL = on-device decision model, no key. */
+enum class AgentEngine(val label: String) {
+    API("API"),
+    LOCAL("Locale")
+}
+
 /** Mirrors Skydive's action speed: slower for watching, faster for power users. */
 enum class ActionSpeed(val label: String, val delayFactor: Float, val pointerMs: Long) {
     DELIBERATE("Deliberata", 1.35f, 260L),
@@ -20,7 +26,8 @@ enum class ActionSpeed(val label: String, val delayFactor: Float, val pointerMs:
 
 data class BehaviorSettings(
     val mode: AgentMode = AgentMode.DRIVE,
-    val actionSpeed: ActionSpeed = ActionSpeed.BALANCED
+    val actionSpeed: ActionSpeed = ActionSpeed.BALANCED,
+    val engine: AgentEngine = AgentEngine.API
 )
 
 class AppPreferences(context: Context) {
@@ -36,7 +43,10 @@ class AppPreferences(context: Context) {
             ?: AgentMode.DRIVE,
         actionSpeed = prefs.getString(KEY_SPEED, null)
             ?.let { name -> ActionSpeed.entries.firstOrNull { it.name == name } }
-            ?: ActionSpeed.BALANCED
+            ?: ActionSpeed.BALANCED,
+        engine = prefs.getString(KEY_ENGINE, null)
+            ?.let { name -> AgentEngine.entries.firstOrNull { it.name == name } }
+            ?: AgentEngine.API
     )
 
     fun setMode(mode: AgentMode) {
@@ -49,8 +59,14 @@ class AppPreferences(context: Context) {
         _settings.value = _settings.value.copy(actionSpeed = speed)
     }
 
+    fun setEngine(engine: AgentEngine) {
+        prefs.edit().putString(KEY_ENGINE, engine.name).apply()
+        _settings.value = _settings.value.copy(engine = engine)
+    }
+
     private companion object {
         const val KEY_MODE = "mode"
         const val KEY_SPEED = "action_speed"
+        const val KEY_ENGINE = "engine"
     }
 }

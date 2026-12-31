@@ -7,16 +7,24 @@ import com.skydive.assistant.control.DeviceController
 import com.skydive.assistant.control.ToolResult
 import com.skydive.assistant.data.ActionLogEntry
 import com.skydive.assistant.data.AgentConfig
+import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.data.AgentMode
 import com.skydive.assistant.data.ActionSpeed
 import com.skydive.assistant.data.HistoryRepository
 import com.skydive.assistant.data.SecureSettings
+import com.skydive.assistant.decision.LocalAgentRunner
+import com.skydive.assistant.decision.LocalDecisionEngine
+import com.skydive.assistant.decision.LocalDecisionException
 import com.skydive.assistant.overlay.InkAnnotation
 import com.skydive.assistant.overlay.OverlayEffects
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -41,21 +49,55 @@ class SkyDiveAgent(
 ) {
     private val deviceController = DeviceController(context)
     private val client = OpenAiClient()
+    private val localEngine = LocalDecisionEngine(context)
+    private val localRunner = LocalAgentRunner(context, deviceController, localEngine)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
+    }
+
+    /** Loads the local decision model in the background when it is already installed. */
+    fun warmUpLocalIfInstalled() {
+        if (localEngine.isReady || !localEngine.isModelInstalled) return
+        scope.launch { runCatching { localEngine.prepare() } }
+    }
+
+    fun shutdown() {
+        scope.cancel()
+        localEngine.shutdown()
     }
 
     suspend fun execute(
         command: String,
         mode: AgentMode,
         speed: ActionSpeed,
+        engine: AgentEngine = AgentEngine.API,
         onStage: (String) -> Unit = {}
     ): AgentOutcome {
         val cleanCommand = command.trim()
         val actions = ArrayList<ActionLogEntry>()
         if (cleanCommand.isEmpty()) {
             return AgentOutcome(false, "Non ho ricevuto nessun comando.", emptyList())
+        }
+
+        if (engine == AgentEngine.LOCAL) {
+            return try {
+                val result = localRunner.run(cleanCommand, mode, speed, actions, onStage)
+                saveHistory(cleanCommand, result.message, result.success, mode, actions)
+                AgentOutcome(result.success, result.message, actions.toList())
+            } catch (ce: CancellationException) {
+                withContext(NonCancellable) {
+                    saveHistory(cleanCommand, "Esecuzione interrotta.", false, mode, actions)
+                }
+                throw ce
+            } catch (e: Exception) {
+                val message = userMessageFor(e)
+                withContext(NonCancellable) {
+                    saveHistory(cleanCommand, message, false, mode, actions)
+                }
+                AgentOutcome(false, message, actions.toList())
+            }
         }
 
         val config = secureSettings.load()
@@ -409,6 +451,7 @@ class SkyDiveAgent(
     }
 
     private fun userMessageFor(e: Exception): String = when (e) {
+        is LocalDecisionException -> e.message ?: "Errore del modello decisionale locale."
         is LlmException -> e.message ?: "Errore dal servizio AI."
         is SecurityException -> "Permesso mancante: ${e.message ?: "controlla i permessi di SkyDive."}"
         else -> "Si è verificato un errore: ${e.message ?: e.javaClass.simpleName}"

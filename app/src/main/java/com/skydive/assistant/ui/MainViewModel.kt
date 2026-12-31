@@ -11,6 +11,7 @@ import com.skydive.assistant.accessibility.SkyDiveAccessibilityService
 import com.skydive.assistant.appContainer
 import com.skydive.assistant.data.ActionSpeed
 import com.skydive.assistant.data.AgentConfig
+import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.data.AgentMode
 import com.skydive.assistant.data.BehaviorSettings
 import com.skydive.assistant.data.HistoryEntry
@@ -73,6 +74,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setActionSpeed(speed: ActionSpeed) {
         container.appPreferences.setActionSpeed(speed)
+    }
+
+    fun setEngine(engine: AgentEngine) {
+        container.appPreferences.setEngine(engine)
     }
 
     fun clearHistory() {

@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import com.skydive.assistant.data.ActionSpeed
+import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.ui.theme.SkyBackground
 import com.skydive.assistant.ui.theme.SkyCyan
 import com.skydive.assistant.ui.theme.SkyMuted
@@ -79,6 +80,7 @@ fun SettingsScreen(
     var baseUrl by rememberSaveable { mutableStateOf(config.baseUrl) }
     var model by rememberSaveable { mutableStateOf(config.model) }
     var selectedSpeedName by rememberSaveable { mutableStateOf(behavior.actionSpeed.name) }
+    var selectedEngineName by rememberSaveable { mutableStateOf(behavior.engine.name) }
     var showKey by rememberSaveable { mutableStateOf(false) }
     var apiKeyError by rememberSaveable { mutableStateOf(false) }
     var baseUrlError by rememberSaveable { mutableStateOf(false) }
@@ -86,16 +88,32 @@ fun SettingsScreen(
 
     val selectedSpeed = ActionSpeed.entries.firstOrNull { it.name == selectedSpeedName }
         ?: ActionSpeed.BALANCED
+    val selectedEngine = AgentEngine.entries.firstOrNull { it.name == selectedEngineName }
+        ?: AgentEngine.API
 
     val saveSettings: () -> Unit = {
         val cleanKey = apiKey.trim()
         val cleanUrl = baseUrl.trim()
         val cleanModel = model.trim()
-        apiKeyError = cleanKey.isEmpty()
-        modelError = cleanModel.isEmpty()
-        baseUrlError = !isValidBaseUrl(cleanUrl)
-        if (!apiKeyError && !modelError && !baseUrlError) {
-            viewModel.saveConfig(cleanKey, cleanUrl, cleanModel)
+        if (selectedEngine == AgentEngine.API) {
+            apiKeyError = cleanKey.isEmpty()
+            modelError = cleanModel.isEmpty()
+            baseUrlError = !isValidBaseUrl(cleanUrl)
+            if (!apiKeyError && !modelError && !baseUrlError) {
+                viewModel.saveConfig(cleanKey, cleanUrl, cleanModel)
+                viewModel.setEngine(selectedEngine)
+                viewModel.setActionSpeed(selectedSpeed)
+                Toast.makeText(context, "Impostazioni salvate", Toast.LENGTH_SHORT).show()
+                onBack()
+            }
+        } else {
+            apiKeyError = false
+            modelError = false
+            baseUrlError = false
+            if (cleanKey.isNotEmpty() && cleanModel.isNotEmpty() && isValidBaseUrl(cleanUrl)) {
+                viewModel.saveConfig(cleanKey, cleanUrl, cleanModel)
+            }
+            viewModel.setEngine(selectedEngine)
             viewModel.setActionSpeed(selectedSpeed)
             Toast.makeText(context, "Impostazioni salvate", Toast.LENGTH_SHORT).show()
             onBack()
@@ -165,14 +183,55 @@ fun SettingsScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "OpenAI o endpoint compatibile",
+                            text = if (selectedEngine == AgentEngine.LOCAL) {
+                                "Modello decisionale sul telefono, senza API Key"
+                            } else {
+                                "OpenAI o endpoint compatibile"
+                            },
                             color = SkyMuted,
                             fontSize = 12.sp
                         )
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "Motore",
+                    color = SkyText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AgentEngine.entries.forEach { engine ->
+                        SelectableChip(
+                            label = engine.label,
+                            selected = selectedEngine == engine,
+                            onClick = { selectedEngineName = engine.name }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = engineDescription(selectedEngine),
+                    color = SkyMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = SkyOutline.copy(alpha = 0.5f))
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "Motore API",
+                    color = SkyText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
 
                 OutlinedTextField(
                     value = apiKey,
@@ -197,8 +256,12 @@ fun SettingsScreen(
                     },
                     supportingText = {
                         Text(
-                            if (apiKeyError) "Inserisci una API Key."
-                            else "Salvata cifrata sul dispositivo con Android Keystore."
+                            when {
+                                apiKeyError -> "Inserisci una API Key."
+                                selectedEngine == AgentEngine.LOCAL ->
+                                    "Non serve con il motore Locale. Resta salvata per il motore API."
+                                else -> "Salvata cifrata sul dispositivo con Android Keystore."
+                            }
                         )
                     },
                     shape = RoundedCornerShape(14.dp),
@@ -299,9 +362,10 @@ fun SettingsScreen(
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = "La API Key è cifrata sul dispositivo con Android Keystore e viene inviata " +
-                                "solo all'endpoint scelto. Lo schermo viene letto come testo dell'interfaccia: " +
-                                "nessuna immagine o registrazione viene salvata. Usa HTTPS; HTTP in chiaro è " +
-                                "accettato solo per endpoint locali.",
+                                "solo all'endpoint scelto. Con il motore Locale il modello gira sul telefono " +
+                                "e nessun dato esce dal dispositivo. Lo schermo viene letto come testo " +
+                                "dell'interfaccia: nessuna immagine o registrazione viene salvata. Usa " +
+                                "HTTPS; HTTP in chiaro è accettato solo per endpoint locali.",
                             color = SkyMuted,
                             fontSize = 12.sp,
                             lineHeight = 17.sp
@@ -433,6 +497,11 @@ private fun isValidBaseUrl(url: String): Boolean {
     if (url.isBlank()) return false
     if (!url.startsWith("http://") && !url.startsWith("https://")) return false
     return url.toHttpUrlOrNull() != null
+}
+
+private fun engineDescription(engine: AgentEngine): String = when (engine) {
+    AgentEngine.API -> "OpenAI o endpoint compatibile (es. DeepSeek) con la tua API Key. Capisce domande libere e sceglie i passaggi da solo."
+    AgentEngine.LOCAL -> "Modello decisionale EmbeddingGemma 2 (MediaPipe) eseguito sul telefono: nessuna API Key e nessuna rete. Scarica circa 157 MB al primo comando. Apre app, tocca, scrive, scorre e usa torcia, batteria e posizione."
 }
 
 private fun speedDescription(speed: ActionSpeed): String = when (speed) {

@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.skydive.assistant.data.ActionLogEntry
 import com.skydive.assistant.data.AgentConfig
+import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.data.AgentMode
 import com.skydive.assistant.data.HistoryEntry
 import com.skydive.assistant.ui.theme.SkyBackground
@@ -163,7 +164,7 @@ fun DashboardScreen(
         ) {
             item { DashboardHeader(onOpenSettings) }
 
-            item { ApiStatusCard(config = config, onOpenSettings = onOpenSettings) }
+            item { ApiStatusCard(config = config, engine = behavior.engine, onOpenSettings = onOpenSettings) }
 
             item {
                 SessionHero(
@@ -386,9 +387,11 @@ private fun DashboardHeader(onOpenSettings: () -> Unit) {
 @Composable
 private fun ApiStatusCard(
     config: AgentConfig,
+    engine: AgentEngine,
     onOpenSettings: () -> Unit
 ) {
-    val configured = config.isConfigured
+    val local = engine == AgentEngine.LOCAL
+    val configured = local || config.isConfigured
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = if (configured) SkySurface else Color(0xFF23180F),
@@ -423,17 +426,21 @@ private fun ApiStatusCard(
                     .padding(horizontal = 11.dp)
             ) {
                 Text(
-                    text = if (configured) "Motore AI pronto" else "Configura il motore AI",
+                    text = when {
+                        local -> "Motore locale selezionato"
+                        configured -> "Motore AI pronto"
+                        else -> "Configura il motore AI"
+                    },
                     color = SkyText,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = if (configured) {
-                        "${config.model} · API Key cifrata sul dispositivo"
-                    } else {
-                        "Aggiungi la tua API Key OpenAI o compatibile per iniziare."
+                    text = when {
+                        local -> "EmbeddingGemma 2 sul telefono · nessuna API Key · download ~157 MB al primo uso"
+                        configured -> "${config.model} · API Key cifrata sul dispositivo"
+                        else -> "Aggiungi la tua API Key OpenAI o compatibile, oppure passa al motore locale."
                     },
                     color = SkyMuted,
                     fontSize = 12.sp,

@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import com.skydive.assistant.R
 import com.skydive.assistant.agent.SkyDiveAgent
 import com.skydive.assistant.appContainer
+import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.data.AgentMode
 import com.skydive.assistant.ui.MainActivity
 import com.skydive.assistant.voice.LocalVoiceEngine
@@ -61,9 +62,10 @@ class FloatingMicService : Service(), OverlayHandler {
     private lateinit var windowManager: WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val agent: SkyDiveAgent by lazy {
+    private val agentHolder = lazy {
         SkyDiveAgent(this, appContainer.secureSettings, appContainer.historyRepository)
     }
+    private val agent: SkyDiveAgent by agentHolder
 
     private var guideView: GuideOverlayView? = null
     private var guideParams: WindowManager.LayoutParams? = null
@@ -139,6 +141,9 @@ class FloatingMicService : Service(), OverlayHandler {
             // Warm up the local model when it is already installed; otherwise download it on first tap.
             if (it.isModelInstalled) it.prepare()
         }
+        if (appContainer.appPreferences.settings.value.engine == AgentEngine.LOCAL) {
+            agent.warmUpLocalIfInstalled()
+        }
         runningState.value = true
     }
 
@@ -173,6 +178,7 @@ class FloatingMicService : Service(), OverlayHandler {
         finishConfirmation(false)
         agentJob?.cancel()
         agentJob = null
+        if (agentHolder.isInitialized()) agentHolder.value.shutdown()
         awaitingEngine = false
         voiceEngine?.shutdown()
         voiceEngine = null
@@ -638,6 +644,7 @@ class FloatingMicService : Service(), OverlayHandler {
                 command = command,
                 mode = behavior.mode,
                 speed = behavior.actionSpeed,
+                engine = behavior.engine,
                 onStage = { stage ->
                     if (isActive && bubbleState == BubbleState.THINKING) {
                         hudView?.showStatus(activeModeLabel, stage, null, HudView.COLOR_THINKING)

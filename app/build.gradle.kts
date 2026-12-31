@@ -13,8 +13,8 @@ android {
         applicationId = "com.skydive.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.2"
+        versionCode = 3
+        versionName = "1.0.3"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -81,6 +81,9 @@ dependencies {
     // On-device speech recognition (Vosk) and its JNI bridge (JNA).
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
+
+    // On-device decision model (MediaPipe Decision Maker with EmbeddingGemma 2).
+    implementation("com.google.mediapipe:tasks-decision:1.2.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

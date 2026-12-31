@@ -6,7 +6,8 @@ mentre disegna indicazioni e chiede conferma prima delle azioni sensibili.
 
 Questa app è nativa: **Kotlin + Jetpack Compose + Material 3**, `minSdk 26` (Android 8.0),
 `targetSdk 35` (Android 15). Non è affiliata a OpenAI e non usa il servizio ChatGPT: funziona con
-una **API Key personale OpenAI o compatibile** (Function Calling / Chat Completions).
+una **API Key personale OpenAI o compatibile** (Function Calling / Chat Completions) oppure, in
+alternativa, con un **modello decisionale locale** che gira sul telefono senza API Key.
 
 ---
 
@@ -74,13 +75,31 @@ Tool disponibili in **Drive**: `open_app`, `click`, `long_press`, `scroll`, `typ
 Tool disponibili in **Guida**: `annotate_screen`, `clear_annotations`, `get_battery`,
 `get_location`. In Guida l'agente non può toccare, scrivere o aprire app: spiega e disegna.
 
+### Motore locale (senza API Key)
+- In Impostazioni si sceglie il motore **API** (OpenAI o compatibile) oppure **Locale**. La API Key
+  resta salvata e si può usare in qualsiasi momento.
+- Motore locale: **EmbeddingGemma 2 Text 270M** (Google, Apache-2.0) eseguito da **MediaPipe
+  Decision Maker** (`com.google.mediapipe:tasks-decision` 1.2.0, CPU) tramite LiteRT-LM. Il modello
+  `.litertlm` (circa 157 MB) viene scaricato al primo comando da Hugging Face
+  (`litert-community/embeddinggemma-2-text-270m-litert-lm`), con download riprendibile.
+- Il modello non genera testo: sceglie tra opzioni descritte in italiano (intento del comando,
+  elemento dello schermo, app installata) con probabilità. SkyDive estrae gli argomenti dal comando
+  (nome app, testo da scrivere, direzione di scorrimento) e usa gli stessi canali dell'agente API:
+  servizio di Accessibilità, conferme `SafetyPolicy`, log azioni e cronologia.
+- Comandi supportati in locale: apri app, tocca, tieni premuto (in Guida indica l'elemento),
+  scrivi/cerca, scorri, Indietro, Home, notifiche, torcia on/off, batteria, posizione.
+- Le domande libere e i comandi multi-passaggio richiedono il motore API: in Locale SkyDive lo dice
+  chiaramente. Una soglia di confidenza e un controllo lessicale evitano azioni sbagliate quando il
+  modello è incerto.
+
 ### Dashboard e impostazioni
 - Dashboard Material 3 scura: stato del motore AI, selettore modalità **Drive / Guida**, pulsante
   **Avvia / Chiudi SkyDive Overlay**, stato degli accessi con pulsanti rapidi (Microfono, Overlay,
   Accessibilità, Posizione, Notifiche su Android 13+), cronologia espandibile con log azioni.
-- Impostazioni: API Key (mostrata mascherata), modello con chip suggeriti (`gpt-4o-mini`, `gpt-4o`,
-  `gpt-4.1-mini`, `gpt-4.1`) e nome personalizzabile, URL base personalizzabile, velocità azioni
-  (Deliberata / Bilanciata / Rapida), note su privacy e protezioni.
+- Impostazioni: selettore motore **API / Locale**, API Key (mostrata mascherata), modello con chip
+  suggeriti (`gpt-4o-mini`, `gpt-4o`, `gpt-4.1-mini`, `gpt-4.1`) e nome personalizzabile, URL base
+  personalizzabile, velocità azioni (Deliberata / Bilanciata / Rapida), note su privacy e
+  protezioni.
 - API Key salvata con **`EncryptedSharedPreferences`** (AES-256-GCM, chiave master in Android
   Keystore). Backup disabilitato (`allowBackup="false"`).
 
@@ -112,8 +131,9 @@ caricato come artifact **`skydive-debug-apk`**.
 ## Guida rapida
 
 1. Installa l'APK e apri **SkyDive**.
-2. Tocca **Configura** e inserisci API Key, modello e URL base (default
-   `https://api.openai.com/v1`). Salva.
+2. Tocca **Configura** e scegli il motore: **API** (inserisci API Key, modello e URL base; default
+   `https://api.openai.com/v1`) oppure **Locale** (nessuna API Key: al primo comando scarica il
+   modello decisionale, circa 157 MB). Salva.
 3. Concedi i tre accessi necessari dalla dashboard:
    - **Microfono**;
    - **Overlay sopra altre app**;
@@ -122,10 +142,11 @@ caricato come artifact **`skydive-debug-apk`**.
    - Opzionali: **Posizione** (per `get_location`) e **Notifiche** (Android 13+).
 4. Scegli **Drive** (agisce) o **Guida** (mostra dove toccare) e tocca **Avvia SkyDive Overlay**.
 5. Apri un'app qualsiasi, tocca la bolla e parla in italiano. Al primo comando SkyDive scarica il
-   modello vocale locale (circa 47 MB): serve la connessione solo per quel download. Esempi:
-   - «Apri WhatsApp»
+   modello vocale locale (circa 47 MB); con il motore Locale scarica anche il modello decisionale
+   (circa 157 MB). Serve la connessione solo per i download. Esempi:
+   - «Apri WhatsApp», «Tocca Invia», «Scrivi ciao a mamma» (funzionano anche in Locale)
    - «Scorri in basso»
-   - «Cerca gatti su Chrome» (in Drive: apre Chrome, tocca la barra, scrive e cerca)
+   - «Cerca gatti su Chrome» (in Drive con motore API: apre Chrome, tocca la barra, scrive e cerca)
    - «Mostrami dove si spegne il Wi-Fi» (in Guida: annota il controllo e spiega)
    - «Accendi la torcia», «Quanta batteria ho?», «Dove sono?»
 6. Quando SkyDive chiede conferma per un'invio o un'eliminazione, scegli **Annulla** o **Esegui**
@@ -152,6 +173,9 @@ caricato come artifact **`skydive-debug-apk`**.
 - La trascrizione vocale è **locale** (Vosk, modello italiano `vosk-model-small-it-0.22`, Apache 2.0):
   al primo uso SkyDive scarica il modello (~47 MB) da alphacephei.com, poi funziona senza rete e
   senza API Key. L'audio non viene inviato ad alcun servizio. Il TTS usa la voce del dispositivo.
+- Con il motore **Locale** il comando, l'istantanea della schermata e il modello restano sul
+  telefono: nessun dato viene inviato a un provider AI. La connessione serve solo per scaricare una
+  volta i modelli (Vosk e EmbeddingGemma 2 da Hugging Face).
 - Non è un port del protocollo Skydive di OpenAI: niente video/audio live, niente login ChatGPT,
   niente sessioni cloud. La lettura della UI è testuale; app con canvas/WebGL senza nodi accessibili
   possono essere lette solo in parte.
@@ -167,7 +191,7 @@ app/src/main/java/com/skydive/assistant/
 ├── SkyDiveApp.kt                 Application + contenitore dipendenze
 ├── data/
 │   ├── SecureSettings.kt         API Key/modello/URL in EncryptedSharedPreferences
-│   ├── AppPreferences.kt         Modalità Drive/Guida e velocità azioni
+│   ├── AppPreferences.kt         Modalità Drive/Guida, velocità azioni e motore API/Locale
 │   └── HistoryRepository.kt      Cronologia comandi e log azioni (JSON locale)
 ├── accessibility/
 │   ├── UiSnapshot.kt             Modello e JSON dell'istantanea UI
@@ -177,6 +201,10 @@ app/src/main/java/com/skydive/assistant/
 │   └── DeviceController.kt       Torcia, batteria, posizione GPS
 ├── voice/
 │   └── LocalVoiceEngine.kt       Riconoscimento vocale locale (Vosk): download modello, microfono
+├── decision/
+│   ├── LocalDecisionEngine.kt    Modello decisionale locale (MediaPipe Decision Maker + EmbeddingGemma 2)
+│   ├── LocalDecisionQuestions.kt Domande (intento, elemento, app) e soglie di confidenza
+│   └── LocalAgentRunner.kt       Esecuzione locale dei comandi senza API Key
 ├── agent/
 │   ├── AgentModels.kt
 │   ├── ToolDefinitions.kt        Schema tool, prompt Drive/Guida, SafetyPolicy
@@ -208,6 +236,10 @@ app/src/main/java/com/skydive/assistant/
 - [droidrun/mobilerun-portal](https://github.com/droidrun/mobilerun-portal) — servizio Accessibilità e overlay
 - [alphacep/vosk-api](https://github.com/alphacep/vosk-api) — riconoscimento vocale offline (Apache-2.0);
   modello italiano `vosk-model-small-it-0.22` di Alpha Cephei
+- [MediaPipe Decision Maker](https://developers.google.com/edge/mediapipe/solutions/decision/decision_maker)
+  — `com.google.mediapipe:tasks-decision` (Apache-2.0), esecuzione di modelli decisionali on-device
+- [EmbeddingGemma 2 Text 270M per LiteRT-LM](https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm)
+  — modello decisionale locale di Google (EmbeddingGemma, Apache-2.0)
 
 Nessun codice di questi progetti è stato copiato: l'implementazione è originale e indipendente.
 SkyDive, ChatGPT e OpenAI sono marchi dei rispettivi proprietari.
