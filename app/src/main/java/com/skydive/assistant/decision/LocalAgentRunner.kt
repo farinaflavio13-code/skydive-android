@@ -102,6 +102,30 @@ class LocalAgentRunner(
         actions: MutableList<ActionLogEntry>,
         onStage: (String) -> Unit
     ): Result = withContext(Dispatchers.Default) {
+        // Support compound commands like "apri chrome e cerca last Christmas": split on "e"
+        // and execute each part in sequence with the same local model.
+        val parts = command.split(Regex("\\s+e\\s+", RegexOption.IGNORE_CASE))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+        if (parts.size > 1) {
+            var last = Result(true, "")
+            for (part in parts) {
+                last = runSingle(part, mode, speed, actions, onStage)
+                if (!last.success) break
+                delay(700L)
+            }
+            return@withContext last
+        }
+        return@withContext runSingle(command, mode, speed, actions, onStage)
+    }
+
+    private suspend fun runSingle(
+        command: String,
+        mode: AgentMode,
+        speed: ActionSpeed,
+        actions: MutableList<ActionLogEntry>,
+        onStage: (String) -> Unit
+    ): Result = withContext(Dispatchers.Default) {
         val stage: suspend (String) -> Unit = { text -> withContext(mainContext) { onStage(text) } }
         val service = SkyDiveAccessibilityService.current()
             ?: return@withContext Result(

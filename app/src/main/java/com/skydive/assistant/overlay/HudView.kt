@@ -48,7 +48,7 @@ class HudView(context: Context) : LinearLayout(context) {
 
     init {
         orientation = VERTICAL
-        minimumWidth = dp(220f).toInt()
+        minimumWidth = dp(160f).toInt()
         background = GradientDrawable().apply {
             cornerRadius = dp(28f)
             setColor(COLOR_SURFACE)
@@ -197,14 +197,15 @@ class HudView(context: Context) : LinearLayout(context) {
             stopButton.measuredWidth +
             (closeButton.layoutParams as MarginLayoutParams).marginStart +
             closeButton.layoutParams.width
-        val maxRowText = (screenWidthPx - sideMargin * 2 - rowChrome).coerceAtLeast(dp(110f).toInt())
+        val maxBarWidth = dp(220f).toInt()
+        val maxRowText = (minOf(screenWidthPx - sideMargin * 2, maxBarWidth) - rowChrome).coerceAtLeast(dp(100f).toInt())
         titleText.maxWidth = maxRowText
         captionText.maxWidth = maxRowText
         cancelButton.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         confirmButton.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         val confirmChrome = paddingLeft + paddingRight + dp(12f).toInt() + dp(8f).toInt() + dp(6f).toInt() +
             cancelButton.measuredWidth + confirmButton.measuredWidth
-        val maxConfirmText = (screenWidthPx - sideMargin * 2 - confirmChrome).coerceAtLeast(dp(110f).toInt())
+        val maxConfirmText = (minOf(screenWidthPx - sideMargin * 2, maxBarWidth) - confirmChrome).coerceAtLeast(dp(100f).toInt())
         confirmText.maxWidth = maxConfirmText
         requestLayout()
     }
