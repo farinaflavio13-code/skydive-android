@@ -377,8 +377,8 @@ class FloatingMicService : Service(), OverlayHandler {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            // Sit a bit lower, below the status bar area, so the top edge stays usable.
-            y = dp(56f).toInt()
+            // Stay right at the top edge, like a small floating widget.
+            y = dp(6f).toInt()
             title = "SkyDive HUD"
         }
         val view = HudView(this).apply {
@@ -396,9 +396,9 @@ class FloatingMicService : Service(), OverlayHandler {
     }
 
     private fun hudWidth(): Int {
-        // Keep the bar compact and centered so it covers as little of the app as possible.
+        // Widget-sized bar, only a bit larger than a home screen widget: compact and centered.
         val available = (resources.displayMetrics.widthPixels - dp(16f).toInt()).coerceAtLeast(dp(200f).toInt())
-        return min(available, dp(300f).toInt())
+        return min(available, dp(256f).toInt())
     }
 
     private fun removeWindow(view: android.view.View) {
