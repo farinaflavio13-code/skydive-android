@@ -3,6 +3,7 @@ package com.skydive.assistant.agent
 import android.content.Context
 import com.skydive.assistant.accessibility.SkyDiveAccessibilityService
 import com.skydive.assistant.accessibility.UiSnapshot
+import com.skydive.assistant.appContainer
 import com.skydive.assistant.control.DeviceController
 import com.skydive.assistant.control.ToolResult
 import com.skydive.assistant.data.ActionLogEntry
@@ -11,7 +12,9 @@ import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.data.AgentMode
 import com.skydive.assistant.data.ActionSpeed
 import com.skydive.assistant.data.HistoryRepository
+import com.skydive.assistant.data.ScheduledTask
 import com.skydive.assistant.data.SecureSettings
+import com.skydive.assistant.schedule.ScheduledTaskScheduler
 import com.skydive.assistant.decision.LocalAgentRunner
 import com.skydive.assistant.decision.LocalDecisionEngine
 import com.skydive.assistant.decision.LocalDecisionException
@@ -35,7 +38,11 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 /**
  * SkyDive's agent loop. One voice command becomes a bounded sequence of:
@@ -47,6 +54,7 @@ class SkyDiveAgent(
     private val secureSettings: SecureSettings,
     private val historyRepository: HistoryRepository
 ) {
+    private val appContext = context.applicationContext
     private val deviceController = DeviceController(context)
     private val client = OpenAiClient()
     private val localEngine = LocalDecisionEngine(context)
@@ -160,8 +168,11 @@ class SkyDiveAgent(
 
         val tools = ToolDefinitions.toolsForMode(mode)
 
-        repeat(MAX_STEPS) { step ->
-            onStage(if (step == 0) "Ragiono sul comando…" else "Passo ${step + 1} di $MAX_STEPS…")
+        // No fixed step limit: the loop runs until the model returns a final answer or the user
+        // stops the command from the HUD.
+        var step = 0
+        while (true) {
+            onStage(if (step == 0) "Ragiono sul comando…" else "Passo ${step + 1}…")
             val response = client.chat(config, messages, tools)
             messages += response.toAssistantMessage()
 
@@ -195,12 +206,8 @@ class SkyDiveAgent(
                     put("content", toolContent)
                 }
             }
+            step += 1
         }
-
-        throw LlmException(
-            "Ho raggiunto il limite di $MAX_STEPS passaggi senza completare il comando. " +
-                "Prova a chiedere qualcosa di più specifico."
-        )
     }
 
     private suspend fun executeToolSafely(
@@ -367,6 +374,35 @@ class SkyDiveAgent(
                 ToolResult(true, "Indicazioni rimosse dallo schermo.", settleMs = 80L)
             }
 
+            "schedule_task" -> {
+                driveOnly(mode)?.let { return it }
+                val taskCommand = args.stringArg("command")?.trim()
+                    ?: return ToolResult(false, "Parametro command mancante.")
+                val delayMinutes = args.intArg("delay_minutes")
+                val time = args.stringArg("time")?.trim()
+                val now = System.currentTimeMillis()
+                val triggerAt: Long? = when {
+                    delayMinutes != null && delayMinutes > 0 -> now + delayMinutes * 60_000L
+                    !time.isNullOrBlank() -> nextOccurrenceMillis(time, now)
+                    else -> return ToolResult(false, "Specifica delay_minutes oppure time (HH:MM).")
+                }
+                if (triggerAt == null) {
+                    return ToolResult(false, "Orario non valido: usa il formato 24 ore HH:MM.")
+                }
+                val task = ScheduledTask(
+                    id = UUID.randomUUID().toString(),
+                    command = taskCommand,
+                    triggerAt = triggerAt
+                )
+                appContext.appContainer.scheduledTaskStore.add(task)
+                ScheduledTaskScheduler.schedule(appContext, task)
+                ToolResult(
+                    ok = true,
+                    message = "Task programmato: \"$taskCommand\" il ${formatTrigger(triggerAt)}.",
+                    settleMs = 100L
+                )
+            }
+
             else -> ToolResult(false, "Strumento sconosciuto: $name.")
         }
     }
@@ -447,8 +483,39 @@ class SkyDiveAgent(
         "get_location" -> "posizione"
         "annotate_screen" -> "indicazione"
         "clear_annotations" -> "pulizia indicazioni"
+        "schedule_task" -> "programmazione task"
         else -> name
     }
+
+    /** Parses "HH:MM" (24h) and returns the next occurrence today or tomorrow, or null if invalid. */
+    private fun nextOccurrenceMillis(time: String, now: Long): Long? {
+        val parts = time.trim().split(":")
+        if (parts.size != 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        val calendar = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= now) add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return calendar.timeInMillis
+    }
+
+    private fun formatTrigger(triggerAt: Long): String = runCatching {
+        val now = System.currentTimeMillis()
+        val sameDay = runCatching {
+            val a = Calendar.getInstance().apply { timeInMillis = now }
+            val b = Calendar.getInstance().apply { timeInMillis = triggerAt }
+            a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
+                a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+        }.getOrDefault(true)
+        val pattern = if (sameDay) "'alle' HH:mm" else "d MMM 'alle' HH:mm"
+        SimpleDateFormat(pattern, Locale.ITALIAN).format(Date(triggerAt))
+    }.getOrDefault("all'orario indicato")
 
     private fun userMessageFor(e: Exception): String = when (e) {
         is LocalDecisionException -> e.message ?: "Errore del modello decisionale locale."
@@ -473,7 +540,4 @@ class SkyDiveAgent(
         )
     }
 
-    companion object {
-        const val MAX_STEPS = 8
-    }
 }

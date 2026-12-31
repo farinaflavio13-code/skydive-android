@@ -15,8 +15,10 @@ import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.data.AgentMode
 import com.skydive.assistant.data.BehaviorSettings
 import com.skydive.assistant.data.HistoryEntry
+import com.skydive.assistant.data.ScheduledTask
 import com.skydive.assistant.data.VoiceBackend
 import com.skydive.assistant.overlay.FloatingMicService
+import com.skydive.assistant.schedule.ScheduledTaskScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +59,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val history: StateFlow<List<HistoryEntry>> = container.historyRepository.entries
     val behavior: StateFlow<BehaviorSettings> = container.appPreferences.settings
     val overlayRunning: StateFlow<Boolean> = FloatingMicService.running
+    val scheduledTasks: StateFlow<List<ScheduledTask>> = container.scheduledTaskStore.tasks
 
     private val _permissions = MutableStateFlow(readPermissions())
     val permissions: StateFlow<PermissionSnapshot> = _permissions.asStateFlow()
@@ -87,6 +90,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearHistory() {
         container.historyRepository.clear()
+    }
+
+    fun cancelScheduledTask(id: String) {
+        val store = container.scheduledTaskStore
+        val task = store.tasks.value.firstOrNull { it.id == id } ?: return
+        ScheduledTaskScheduler.cancel(getApplication(), task)
+        store.remove(id)
     }
 
     fun startOverlay(): StartOverlayResult {

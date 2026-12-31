@@ -75,12 +75,27 @@ testuale della UI prima e dopo ogni azione e risponde a turni vocali.
 2. Istantanea JSON della schermata (`AccessibilityService`).
 3. Chiamata a `/chat/completions` con Function Calling e tool in base alla modalità.
 4. Esecuzione dell'azione, attesa di stabilizzazione, nuova istantanea e verifica del risultato.
-5. Fino a 8 passaggi; poi risposta breve, mostrata nell'HUD e letta con `TextToSpeech`.
+5. Nessun limite fisso di passaggi: l'agente continua finché il comando non è completato o non
+   arriva la risposta finale (puoi fermarlo in qualsiasi momento con **Stop**). La risposta breve
+   viene mostrata nell'HUD e letta con `TextToSpeech`.
 6. Salvataggio nella cronologia locale con risposta e registro azioni.
 
 Tool disponibili in **Drive**: `open_app`, `click`, `long_press`, `scroll`, `type_text`,
-`press_back`, `press_home`, `open_notifications`, `set_flashlight`, `annotate_screen`,
-`clear_annotations`, `get_battery`, `get_location`.
+`press_back`, `press_home`, `open_notifications`, `set_flashlight`, `schedule_task`,
+`annotate_screen`, `clear_annotations`, `get_battery`, `get_location`.
+
+### Task programmati
+- In **Drive** (motore API) puoi far programmare un comando a Skydive, per esempio «tra 10 minuti
+  accendi la torcia» oppure «alle 18:30 apri WhatsApp». L'agente chiama `schedule_task` con il
+  comando da eseguire e un'attesa in minuti (`delay_minutes`) o un'ora `HH:MM` (oggi, oppure domani
+  se l'ora è già passata).
+- Il task viene salvato sul telefono e affidato ad `AlarmManager`; all'orario scelto SkyDive apre
+  l'overlay ed esegue il comando come se l'avessi pronunciato (con le stesse conferme per le azioni
+  sensibili). Serve che Overlay e Accessibilità restino attivi: se mancano, arriva una notifica.
+- I task pendenti sono elencati nella dashboard (**Task programmati**) e si possono annullare con
+  l'icona del cestino. Dopo un riavvio del telefono gli allarmi vengono registrati di nuovo.
+- Per gli allarmi esatti su Android 12+ SkyDive chiede il permesso `SCHEDULE_EXACT_ALARM`; se non è
+  concesso usa un allarme leggermente posticipato (risparmio energetico).
 
 Tool disponibili in **Guida**: `annotate_screen`, `clear_annotations`, `get_battery`,
 `get_location`. In Guida l'agente non può toccare, scrivere o aprire app: spiega e disegna.
@@ -113,7 +128,7 @@ Tool disponibili in **Guida**: `annotate_screen`, `clear_annotations`, `get_batt
 - Dashboard chiara in stile SkyDive: scheda azzurra con il marchio e il pulsante **Avvia / Chiudi
   Skydive**, selettore modalità **Drive / Guida**, stato del motore AI, stato degli accessi con
   pulsanti rapidi (Microfono, Overlay, Accessibilità, Posizione, Notifiche su Android 13+),
-  cronologia espandibile con log azioni.
+  elenco dei **task programmati** annullabili, cronologia espandibile con log azioni.
 - Impostazioni: selettore motore **API / Locale**, riconoscimento vocale **Sistema / Locale (Vosk)**,
   API Key (mostrata mascherata), modello con chip
   suggeriti (`gpt-4o-mini`, `gpt-4o`, `gpt-4.1-mini`, `gpt-4.1`) e nome personalizzabile, URL base
@@ -169,6 +184,7 @@ caricato come artifact **`skydive-debug-apk`**.
    - «Cerca gatti su Chrome» (in Drive con motore API: apre Chrome, tocca la barra, scrive e cerca)
    - «Mostrami dove si spegne il Wi-Fi» (in Guida: annota il controllo e spiega)
    - «Accendi la torcia», «Quanta batteria ho?», «Dove sono?»
+   - «Tra 10 minuti spegni la torcia», «Alle 18:30 apri WhatsApp» (motore API, modalità Drive)
 6. Quando SkyDive chiede conferma per un'invio o un'eliminazione, scegli **Annulla** o **Esegui**
    nell'HUD. **Stop** ferma il comando corrente; il doppio tocco sulla bolla chiude l'overlay.
 
@@ -182,6 +198,9 @@ caricato come artifact **`skydive-debug-apk`**.
   scelto dall'utente. Nessun server dello sviluppatore, nessuna immagine o registrazione salvata.
 - HTTP in chiaro è accettato solo per endpoint locali/compatibili; per i provider pubblici usare
   HTTPS.
+- I task programmati restano solo sul telefono (SharedPreferences) e vengono eseguiti in locale
+  all'orario scelto; il comando non viene inviato a nessun server se non al provider AI
+  configurato nel momento dell'esecuzione.
 - I campi password sono esclusi da lettura e scrittura. Le azioni sensibili richiedono conferma
   tramite un controllo nel codice (`SafetyPolicy`), non solo nel prompt.
 - La conferma si basa sul testo del controllo quando l'agente usa `click`/`long_press` con `text`;
@@ -215,7 +234,12 @@ app/src/main/java/com/skydive/assistant/
 ├── data/
 │   ├── SecureSettings.kt         API Key/modello/URL in EncryptedSharedPreferences
 │   ├── AppPreferences.kt         Modalità Drive/Guida, velocità azioni e motore API/Locale
+│   ├── ScheduledTaskStore.kt     Task programmati salvati sul telefono
 │   └── HistoryRepository.kt      Cronologia comandi e log azioni (JSON locale)
+├── schedule/
+│   ├── ScheduledTaskScheduler.kt Allarmi AlarmManager per i task programmati
+│   ├── ScheduledTaskReceiver.kt  Avvia il task all'orario scelto
+│   └── BootReceiver.kt           Ripristina gli allarmi dopo un riavvio
 ├── accessibility/
 │   ├── UiSnapshot.kt             Modello e JSON dell'istantanea UI
 │   └── SkyDiveAccessibilityService.kt  Lettura schermo, matching, gesture, azioni

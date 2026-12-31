@@ -155,9 +155,23 @@ class FloatingMicService : Service(), OverlayHandler {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            dismissOverlay()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                dismissOverlay()
+                return START_NOT_STICKY
+            }
+
+            ACTION_RUN_TASK -> {
+                val command = intent.getStringExtra(EXTRA_SCHEDULED_COMMAND)?.trim().orEmpty()
+                if (command.isNotEmpty()) {
+                    mainHandler.post {
+                        if (!isDestroyed && bubbleState != BubbleState.LISTENING) {
+                            startAgent(command)
+                        }
+                    }
+                }
+                return START_NOT_STICKY
+            }
         }
         return START_NOT_STICKY
     }
@@ -882,6 +896,8 @@ class FloatingMicService : Service(), OverlayHandler {
         private const val NOTIFICATION_ID = 4107
         private const val ACTION_START = "com.skydive.assistant.action.START_OVERLAY"
         private const val ACTION_STOP = "com.skydive.assistant.action.STOP_OVERLAY"
+        private const val ACTION_RUN_TASK = "com.skydive.assistant.action.RUN_SCHEDULED_TASK"
+        private const val EXTRA_SCHEDULED_COMMAND = "task_command"
         private const val PREFS_POSITION = "skydive_overlay_position"
         private const val KEY_X = "bubble_x"
         private const val KEY_Y = "bubble_y"
@@ -906,6 +922,14 @@ class FloatingMicService : Service(), OverlayHandler {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, FloatingMicService::class.java))
+        }
+
+        /** Starts the overlay and immediately runs a command that was scheduled earlier. */
+        fun startTask(context: Context, command: String) {
+            val intent = Intent(context, FloatingMicService::class.java)
+                .setAction(ACTION_RUN_TASK)
+                .putExtra(EXTRA_SCHEDULED_COMMAND, command)
+            ContextCompat.startForegroundService(context, intent)
         }
     }
 }

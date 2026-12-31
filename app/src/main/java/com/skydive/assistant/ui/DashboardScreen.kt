@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -76,6 +77,7 @@ import com.skydive.assistant.data.AgentConfig
 import com.skydive.assistant.data.AgentEngine
 import com.skydive.assistant.data.AgentMode
 import com.skydive.assistant.data.HistoryEntry
+import com.skydive.assistant.data.ScheduledTask
 import com.skydive.assistant.ui.theme.SkyBackground
 import com.skydive.assistant.ui.theme.SkyBlue
 import com.skydive.assistant.ui.theme.SkyBlueDeep
@@ -100,6 +102,7 @@ fun DashboardScreen(
 ) {
     val config by viewModel.config.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
+    val scheduledTasks by viewModel.scheduledTasks.collectAsStateWithLifecycle()
     val behavior by viewModel.behavior.collectAsStateWithLifecycle()
     val permissions by viewModel.permissions.collectAsStateWithLifecycle()
     val running by viewModel.overlayRunning.collectAsStateWithLifecycle()
@@ -281,6 +284,40 @@ fun DashboardScreen(
                         actionLabel = "Consenti",
                         actionAccent = SkyMuted,
                         onAction = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                    )
+                }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Task programmati",
+                        color = SkyText,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (scheduledTasks.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
+                        StatusPill("${scheduledTasks.size}", SkyBlue)
+                    }
+                }
+            }
+
+            if (scheduledTasks.isEmpty()) {
+                item { EmptyTasksCard() }
+            } else {
+                items(scheduledTasks, key = { it.id }) { task ->
+                    ScheduledTaskCard(
+                        task = task,
+                        onCancel = {
+                            viewModel.cancelScheduledTask(task.id)
+                            showMessage("Task annullato.")
+                        }
                     )
                 }
             }
@@ -572,6 +609,120 @@ private fun EngineStatusCard(
 }
 
 @Composable
+private fun EmptyTasksCard() {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = SkySurface,
+        border = BorderStroke(1.dp, SkyOutline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(SkyBlueSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = SkyBlue,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(
+                    text = "Nessun task programmato",
+                    color = SkyText,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Chiedi a Skydive: «tra 10 minuti accendi la torcia» oppure " +
+                        "«alle 18:30 apri WhatsApp».",
+                    color = SkyMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScheduledTaskCard(task: ScheduledTask, onCancel: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = SkySurface,
+        border = BorderStroke(1.dp, SkyOutline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SkyBlueSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = SkyBlue,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 11.dp)
+            ) {
+                Text(
+                    text = "\u201c${task.command}\u201d",
+                    color = SkyText,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 19.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusPill(formatTaskTime(task.triggerAt), SkyBlue)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Drive",
+                        color = SkyMuted,
+                        fontSize = 11.5.sp
+                    )
+                }
+            }
+            IconButton(onClick = onCancel) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Annulla task",
+                    tint = SkyMuted
+                )
+            }
+        }
+    }
+}
+
+private fun formatTaskTime(timestamp: Long): String = runCatching {
+    SimpleDateFormat("d MMM, HH:mm", Locale.ITALIAN).format(Date(timestamp))
+}.getOrDefault("")
+
+@Composable
 private fun EmptyHistoryCard() {
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -801,6 +952,7 @@ private fun toolDisplayName(tool: String): String = when (tool) {
     "get_location" -> "Posizione"
     "annotate_screen" -> "Indicazione"
     "clear_annotations" -> "Pulizia indicazioni"
+    "schedule_task" -> "Programma task"
     else -> tool
 }
 
