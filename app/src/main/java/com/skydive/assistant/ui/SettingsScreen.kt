@@ -552,7 +552,7 @@ private fun isValidBaseUrl(url: String): Boolean {
 
 private fun engineDescription(engine: AgentEngine): String = when (engine) {
     AgentEngine.API -> "OpenAI o endpoint compatibile (es. DeepSeek) con la tua API Key. Capisce domande libere e sceglie i passaggi da solo."
-    AgentEngine.LOCAL -> "Modello decisionale EmbeddingGemma 2 (MediaPipe) eseguito sul telefono: nessuna API Key e nessuna rete. Scarica circa 157 MB al primo comando. Apre app, tocca, scrive, scorre e usa torcia, batteria e posizione."
+    AgentEngine.LOCAL -> "Modello decisionale Laya (MediaPipe) eseguito sul telefono: nessuna API Key e nessuna rete. Scarica circa 679 MB al primo comando. Apre app, tocca, scrive, scorre e usa torcia, batteria e posizione."
 }
 
 private fun voiceBackendLabel(backend: VoiceBackend): String = when (backend) {

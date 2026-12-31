@@ -103,10 +103,14 @@ Tool disponibili in **Guida**: `annotate_screen`, `clear_annotations`, `get_batt
 ### Motore locale (senza API Key)
 - In Impostazioni si sceglie il motore **API** (OpenAI o compatibile) oppure **Locale**. La API Key
   resta salvata e si può usare in qualsiasi momento.
-- Motore locale: **EmbeddingGemma 2 Text 270M** (Google, Apache-2.0) eseguito da **MediaPipe
-  Decision Maker** (`com.google.mediapipe:tasks-decision` 1.2.0, CPU) tramite LiteRT-LM. Il modello
-  `.litertlm` (circa 157 MB) viene scaricato al primo comando da Hugging Face
-  (`litert-community/embeddinggemma-2-text-270m-litert-lm`), con download riprendibile.
+- Motore locale: **Laya Multilingual** (MediaPipe Decision Maker, mmBERT-base, Apache-2.0) eseguito
+  da **MediaPipe Decision Maker** (`com.google.mediapipe:tasks-decision` 1.2.0, CPU) tramite LiteRT.
+  Il modello `.task` (circa 679 MB, `laya_s512.task`) viene scaricato al primo comando da Hugging
+  Face (`litert-community/MediaPipe-DecisionMaker-Laya`), con download riprendibile. È un modello
+  decisionale più pesante del precedente EmbeddingGemma 2.
+- Nota: UI-TARS-2B non è disponibile in formato mobile (`.task`/`.litertlm`); è distribuito solo
+  come GGUF/safetensors. SkyDive usa quindi il modello decisionale Laya, compatibile con il
+  runtime MediaPipe già in uso.
 - Il modello non genera testo: sceglie tra opzioni descritte in italiano (intento del comando,
   elemento dello schermo, app installata) con probabilità. SkyDive estrae gli argomenti dal comando
   (nome app, testo da scrivere, direzione di scorrimento) e usa gli stessi canali dell'agente API:
@@ -167,7 +171,7 @@ caricato come artifact **`skydive-debug-apk`**.
 1. Installa l'APK e apri **SkyDive**.
 2. Tocca **Configura** e scegli il motore: **API** (inserisci API Key, modello e URL base; default
    `https://api.openai.com/v1`) oppure **Locale** (nessuna API Key: al primo comando scarica il
-   modello decisionale, circa 157 MB). Salva.
+   modello decisionale, circa 679 MB). Salva.
 3. Concedi i tre accessi necessari dalla dashboard:
    - **Microfono**;
    - **Overlay sopra altre app**;
@@ -178,7 +182,7 @@ caricato come artifact **`skydive-debug-apk`**.
 5. Apri un'app qualsiasi, tocca la bolla (o il microfono nella barra in alto) e parla in italiano.
    Con il riconoscimento Automatico si usa il servizio vocale del telefono; con Locale (Vosk) al
    primo comando SkyDive scarica il modello vocale (circa 47 MB). Con il motore Locale scarica anche
-   il modello decisionale (circa 157 MB). Esempi:
+   il modello decisionale (circa 679 MB). Esempi:
    - «Apri WhatsApp», «Tocca Invia», «Scrivi ciao a mamma» (funzionano anche in Locale)
    - «Scatta una foto», «Scorri in basso»
    - «Cerca gatti su Chrome» (in Drive con motore API: apre Chrome, tocca la barra, scrive e cerca)
@@ -287,7 +291,7 @@ app/src/main/java/com/skydive/assistant/
   modello italiano `vosk-model-small-it-0.22` di Alpha Cephei
 - [MediaPipe Decision Maker](https://developers.google.com/edge/mediapipe/solutions/decision/decision_maker)
   — `com.google.mediapipe:tasks-decision` (Apache-2.0), esecuzione di modelli decisionali on-device
-- [EmbeddingGemma 2 Text 270M per LiteRT-LM](https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm)
+- [Laya Multilingual per MediaPipe Decision Maker](https://huggingface.co/litert-community/MediaPipe-DecisionMaker-Laya)
   — modello decisionale locale di Google (EmbeddingGemma, Apache-2.0)
 
 Nessun codice di questi progetti è stato copiato: l'implementazione è originale e indipendente.

@@ -29,10 +29,10 @@ import java.util.concurrent.TimeUnit
 class LocalDecisionException(message: String) : Exception(message)
 
 /**
- * On-device decision model. EmbeddingGemma 2 Text 270M (LiteRT-LM, about 157 MB) is executed by
- * MediaPipe Decision Maker on the CPU through a single worker thread. The model file is downloaded
- * once from Hugging Face (resumable) and kept in the app's files folder. No API key and no network
- * are needed while deciding.
+ * On-device decision model. Laya Multilingual (MediaPipe Decision Maker, mmBERT-base, about 679 MB)
+ * is executed by MediaPipe Decision Maker on the CPU through a single worker thread. The model file
+ * is downloaded once from Hugging Face (resumable) and kept in the app's files folder. No API key
+ * and no network are needed while deciding. Heavier than the previous EmbeddingGemma 2 build.
  */
 class LocalDecisionEngine(context: Context) {
     private val appContext = context.applicationContext
@@ -229,12 +229,12 @@ class LocalDecisionEngine(context: Context) {
 
     companion object {
         private const val TAG = "SkyDiveDecision"
-        const val MODEL_FILE_NAME = "embeddinggemma-2-text-270m.litertlm"
+        const val MODEL_FILE_NAME = "laya_s512.task"
         const val MODEL_URL =
-            "https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm/resolve/main/embeddinggemma-2-text-270m.litertlm"
-        const val MODEL_SIZE_BYTES = 164_626_432L
-        const val MODEL_SIZE_LABEL = "157 MB"
-        const val MAX_NUM_TOKENS = 1024
+            "https://huggingface.co/litert-community/MediaPipe-DecisionMaker-Laya/resolve/main/laya_s512.task"
+        const val MODEL_SIZE_BYTES = 679_395_348L
+        const val MODEL_SIZE_LABEL = "679 MB"
+        const val MAX_NUM_TOKENS = 512
         private const val DOWNLOAD_BUFFER_BYTES = 64 * 1024
         private const val RESTART_MESSAGE = "Il motore locale è stato chiuso. Riapri SkyDive e riprova."
         private const val LOAD_ERROR = "Impossibile caricare il modello decisionale locale."

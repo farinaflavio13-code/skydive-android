@@ -109,10 +109,10 @@ class LocalAgentRunner(
             .filter { it.isNotBlank() }
         if (parts.size > 1) {
             var last = Result(true, "")
-            for (part in parts) {
+            for ((index, part) in parts.withIndex()) {
+                if (index > 0) delay(2000L)
                 last = runSingle(part, mode, speed, actions, onStage)
                 if (!last.success) break
-                delay(700L)
             }
             return@withContext last
         }
@@ -365,7 +365,12 @@ class LocalAgentRunner(
         val text = extractTextToType(command)
             ?: return Result(false, "Cosa devo scrivere? Per esempio: scrivi ciao a mamma.")
         stage("Scrivo il testo…")
-        val result = service.typeText(text)
+        var result = service.typeText(text)
+        if (!result.ok && result.message.contains("Nessun campo", ignoreCase = true)) {
+            // The screen may still be loading after an app open: wait and retry once.
+            delay(1500L)
+            result = service.typeText(text)
+        }
         waitSettle(result, speed)
         val loggedInput = if (!result.ok && result.message.contains("password", ignoreCase = true)) {
             "{\"text\":\"[testo redatto: campo password]\"}"

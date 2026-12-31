@@ -575,7 +575,7 @@ private fun EngineStatusCard(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = when {
-                        local -> "EmbeddingGemma 2 sul telefono · nessuna API Key · download ~157 MB al primo uso"
+                        local -> "Laya sul telefono · nessuna API Key · download ~679 MB al primo uso"
                         configured -> "${config.model} · API Key cifrata sul dispositivo"
                         else -> "Aggiungi la tua API Key OpenAI o compatibile, oppure passa al motore locale."
                     },
