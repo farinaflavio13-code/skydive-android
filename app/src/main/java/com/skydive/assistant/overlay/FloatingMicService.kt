@@ -183,7 +183,7 @@ class FloatingMicService : Service(), OverlayHandler {
         val hud = hudView
         val params = hudParams
         if (hud != null && params != null) {
-            params.width = hudWidth()
+            hud.fitToScreen(newConfig.screenWidthDp * newConfig.densityDpi / 160)
             runCatching { windowManager.updateViewLayout(hud, params) }
         }
         bubbleView?.clampToScreen()
@@ -369,16 +369,19 @@ class FloatingMicService : Service(), OverlayHandler {
     }
 
     private fun addHud() {
+        // Adaptive width: wraps its content (between 220dp and the screen width minus a margin).
         val params = WindowManager.LayoutParams(
-            hudWidth(),
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            // Stay right at the top edge, like a small floating widget.
-            y = dp(6f).toInt()
+            // Always at the very top of the phone, over the status bar area.
+            y = dp(4f).toInt()
             title = "SkyDive HUD"
         }
         val view = HudView(this).apply {
@@ -388,17 +391,12 @@ class FloatingMicService : Service(), OverlayHandler {
             onCancel = { finishConfirmation(false) }
             onConfirm = { finishConfirmation(true) }
         }
+        view.fitToScreen(resources.displayMetrics.widthPixels)
         view.showStatus(activeModeLabel, "Pronto", INITIAL_CAPTION, HudView.COLOR_IDLE)
         windowManager.addView(view, params)
         hudView = view
         hudParams = params
         lastCaption = INITIAL_CAPTION
-    }
-
-    private fun hudWidth(): Int {
-        // Widget-sized bar, only a bit larger than a home screen widget: compact and centered.
-        val available = (resources.displayMetrics.widthPixels - dp(16f).toInt()).coerceAtLeast(dp(200f).toInt())
-        return min(available, dp(256f).toInt())
     }
 
     private fun removeWindow(view: android.view.View) {

@@ -39,11 +39,16 @@ class HudView(context: Context) : LinearLayout(context) {
     private val titleText: TextView
     private val captionText: TextView
     private val micButton: LogoButton
+    private val column: LinearLayout
     private val confirmText: TextView
     private val stopButton: TextView
+    private val closeButton: TextView
+    private val cancelButton: TextView
+    private val confirmButton: TextView
 
     init {
         orientation = VERTICAL
+        minimumWidth = dp(220f).toInt()
         background = GradientDrawable().apply {
             cornerRadius = dp(28f)
             setColor(COLOR_SURFACE)
@@ -55,7 +60,7 @@ class HudView(context: Context) : LinearLayout(context) {
         normalRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
         }
 
         micButton = LogoButton(context).apply {
@@ -64,9 +69,9 @@ class HudView(context: Context) : LinearLayout(context) {
             setOnClickListener { onMic?.invoke() }
         }
 
-        val column = LinearLayout(context).apply {
+        column = LinearLayout(context).apply {
             orientation = VERTICAL
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 marginStart = dp(10f).toInt()
                 marginEnd = dp(8f).toInt()
             }
@@ -122,7 +127,7 @@ class HudView(context: Context) : LinearLayout(context) {
             setOnClickListener { onStop?.invoke() }
         }
 
-        val closeButton = TextView(context).apply {
+        closeButton = TextView(context).apply {
             text = "✕"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(COLOR_MUTED)
@@ -149,7 +154,7 @@ class HudView(context: Context) : LinearLayout(context) {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = GONE
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 setMargins(dp(6f).toInt(), dp(8f).toInt(), dp(6f).toInt(), dp(2f).toInt())
             }
         }
@@ -158,12 +163,12 @@ class HudView(context: Context) : LinearLayout(context) {
             setTextColor(COLOR_TEXT)
             maxLines = 3
             ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
         }
-        val cancelButton = pillButton("Annulla", COLOR_SOFT, COLOR_TEXT).apply {
+        cancelButton = pillButton("Annulla", COLOR_SOFT, COLOR_TEXT).apply {
             setOnClickListener { onCancel?.invoke() }
         }
-        val confirmButton = pillButton("Esegui", COLOR_BLUE, Color.WHITE).apply {
+        confirmButton = pillButton("Esegui", COLOR_BLUE, Color.WHITE).apply {
             setOnClickListener { onConfirm?.invoke() }
         }
         confirmRow.addView(confirmText)
@@ -176,6 +181,32 @@ class HudView(context: Context) : LinearLayout(context) {
 
         addView(normalRow)
         addView(confirmRow)
+    }
+
+    /**
+     * Adaptive width: the bar follows its content and never gets wider than the screen
+     * (leaving a small margin on both sides), so it fits small and large phones.
+     */
+    fun fitToScreen(screenWidthPx: Int) {
+        val sideMargin = dp(8f).toInt()
+        stopButton.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        val rowChrome = paddingLeft + paddingRight +
+            micButton.layoutParams.width +
+            (column.layoutParams as MarginLayoutParams).marginStart +
+            (column.layoutParams as MarginLayoutParams).marginEnd +
+            stopButton.measuredWidth +
+            (closeButton.layoutParams as MarginLayoutParams).marginStart +
+            closeButton.layoutParams.width
+        val maxRowText = (screenWidthPx - sideMargin * 2 - rowChrome).coerceAtLeast(dp(110f).toInt())
+        titleText.maxWidth = maxRowText
+        captionText.maxWidth = maxRowText
+        cancelButton.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        confirmButton.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        val confirmChrome = paddingLeft + paddingRight + dp(12f).toInt() + dp(8f).toInt() + dp(6f).toInt() +
+            cancelButton.measuredWidth + confirmButton.measuredWidth
+        val maxConfirmText = (screenWidthPx - sideMargin * 2 - confirmChrome).coerceAtLeast(dp(110f).toInt())
+        confirmText.maxWidth = maxConfirmText
+        requestLayout()
     }
 
     fun showStatus(mode: String, status: String, caption: String? = null, accent: Int = COLOR_IDLE) {
