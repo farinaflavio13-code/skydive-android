@@ -88,6 +88,13 @@ Tool disponibili in **Guida**: `annotate_screen`, `clear_annotations`, `get_batt
   servizio di Accessibilità, conferme `SafetyPolicy`, log azioni e cronologia.
 - Comandi supportati in locale: apri app, tocca, tieni premuto (in Guida indica l'elemento),
   scrivi/cerca, scorri, Indietro, Home, notifiche, torcia on/off, batteria, posizione.
+- «Scatta una foto», «scatta la foto», «premi l'otturatore»: in Drive apre la Fotocamera se serve e
+  tocca il pulsante di scatto con un vero tocco (prima per descrizione, poi per posizione); in
+  Guida indica il pulsante di scatto.
+- Apertura app: il nome può essere detto in modo diverso o essere trascritto male dal
+  riconoscimento vocale (es. «uotsapp» → WhatsApp, «feisbuc» → Facebook, «iutub» → YouTube,
+  «tik tok» → TikTok): SkyDive confronta anche la pronuncia, le descrizioni delle app e, se non
+  trova corrispondenze, chiede al modello locale di scegliere tra le app più comuni.
 - Le domande libere e i comandi multi-passaggio richiedono il motore API: in Locale SkyDive lo dice
   chiaramente. Una soglia di confidenza e un controllo lessicale evitano azioni sbagliate quando il
   modello è incerto.
@@ -145,7 +152,7 @@ caricato come artifact **`skydive-debug-apk`**.
    modello vocale locale (circa 47 MB); con il motore Locale scarica anche il modello decisionale
    (circa 157 MB). Serve la connessione solo per i download. Esempi:
    - «Apri WhatsApp», «Tocca Invia», «Scrivi ciao a mamma» (funzionano anche in Locale)
-   - «Scorri in basso»
+   - «Scatta una foto», «Scorri in basso»
    - «Cerca gatti su Chrome» (in Drive con motore API: apre Chrome, tocca la barra, scrive e cerca)
    - «Mostrami dove si spegne il Wi-Fi» (in Guida: annota il controllo e spiega)
    - «Accendi la torcia», «Quanta batteria ho?», «Dove sono?»

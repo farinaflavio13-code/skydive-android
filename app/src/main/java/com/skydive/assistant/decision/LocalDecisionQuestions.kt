@@ -16,13 +16,15 @@ object LocalDecisionQuestions {
     const val ELEMENT_MIN_CONFIDENCE = 0.10f
     /** Below this confidence the app shortlist keeps its lexical order instead of the model choice. */
     const val APP_MIN_CONFIDENCE = 0.15f
+    /** Confidence requested when the model chooses among all apps without any lexical match. */
+    const val APP_FALLBACK_CONFIDENCE = 0.35f
 
     private const val INTENT_INSTRUCTIONS =
         "Classifica il comando vocale dell'utente in italiano scegliendo l'azione richiesta."
 
     private val INTENT_CRITERIA: Map<String, String> = linkedMapOf(
         "apri_app" to "Aprire o avviare un'app installata sul telefono: «apri WhatsApp», «avvia Chrome», «lancia la fotocamera», «apri Spotify».",
-        "tocca" to "Toccare, premere o cliccare un elemento sullo schermo come un pulsante, un link o una voce: «tocca Invia», «premi OK», «clicca sulla foto», «premi il pulsante Accetta».",
+        "tocca" to "Toccare, premere o cliccare un elemento sullo schermo come un pulsante, un link o una voce: «tocca Invia», «premi OK», «clicca sulla foto», «scatta la foto», «premi il pulsante Accetta».",
         "scorri" to "Scorrere la pagina o l'elenco in una direzione: «scorri in giù», «vai più in basso», «scorri verso sinistra», «scorri in su».",
         "scrivi" to "Scrivere o digitare un testo in un campo di testo, come un messaggio, una ricerca o una nota: «scrivi ciao a mamma», «cerca il meteo», «digita la password».",
         "indietro" to "Tornare alla schermata precedente: «torna indietro», «torna alla schermata prima», «vai indietro».",

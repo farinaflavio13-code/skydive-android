@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.Build
 import com.skydive.assistant.accessibility.SkyDiveAccessibilityService
+import com.skydive.assistant.accessibility.UiNode
 import com.skydive.assistant.accessibility.UiSnapshot
 import com.skydive.assistant.agent.SafetyPolicy
 import com.skydive.assistant.control.DeviceController
@@ -23,6 +24,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.text.Normalizer
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.min
 
 /**
@@ -121,6 +123,15 @@ class LocalAgentRunner(
         }
 
         val normalized = normalizeText(command)
+        if (isCameraShotCommand(normalized)) {
+            return@withContext try {
+                cameraShotCommand(mode, normalized, speed, actions, stage, service)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Result(false, "Errore durante lo scatto: ${e.message ?: e.javaClass.simpleName}.")
+            }
+        }
         val intent = try {
             resolveIntent(command, normalized, stage)
         } catch (ce: CancellationException) {
@@ -245,7 +256,8 @@ class LocalAgentRunner(
                 containsPhrase(normalized, "in basso", "in giu", "in su", "in alto", "piu in basso", "piu in alto", "piu giu", "piu su") ->
                 LocalIntent.SCROLL
 
-            has("apri", "apre", "aprire", "avvia", "avviare", "lancia", "lanciare") -> LocalIntent.OPEN_APP
+            has("apri", "apre", "aprire", "avvia", "avviare", "lancia", "lanciare") ||
+                hasPrefix("apri", "avvi", "lanci") -> LocalIntent.OPEN_APP
 
             hasPrefix("cerc", "scriv") ||
                 has("digita", "digitare", "inserisci", "inserire", "compila", "compilare", "immetti", "trascrivi") ->
@@ -391,46 +403,62 @@ class LocalAgentRunner(
         val query = extractAppQuery(command)
         val normalized = normalizeText(command)
         val spacedCommand = " $normalized "
-        val hasOpenVerb = normalized.split(' ').any { it in OPEN_VERBS }
+        val hasOpenVerb = hasOpenVerb(normalized)
         val appTokens = contentTokens(command, APP_STOPWORDS)
+        val joins = adjacentJoins(normalized.split(' ').filter { it.isNotBlank() })
         val scored = apps.map { app ->
-            val score = appMatchScore(app, appTokens, spacedCommand, fullMatchEnabled = hasOpenVerb)
+            val score = appMatchScore(app, appTokens, joins, spacedCommand, fullMatchEnabled = hasOpenVerb)
             app to score
         }.filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<AppEntry, Int>> { it.second }.thenBy { it.first.label.lowercase(Locale.ROOT) })
             .take(MAX_APP_OPTIONS)
 
-        if (scored.isEmpty()) {
+        var chosen: AppEntry? = null
+        if (scored.isNotEmpty()) {
+            if (hasOpenVerb) {
+                val fullMatches = scored.filter { it.second >= FULL_LABEL_MATCH_SCORE }
+                chosen = if (fullMatches.isNotEmpty()) {
+                    val longest = fullMatches.maxOf { it.first.label.length }
+                    val tops = fullMatches.filter { it.first.label.length == longest }
+                    if (tops.size == 1) {
+                        tops.first().first
+                    } else {
+                        chooseAppWithModel(tops.map { it.first }, command, stage) ?: tops.first().first
+                    }
+                } else if (scored.size == 1) {
+                    scored.first().first
+                } else {
+                    chooseAppWithModel(scored.map { it.first }, command, stage) ?: scored.first().first
+                }
+            } else if (scored.size == 1) {
+                chosen = scored.first().first
+            } else {
+                chosen = chooseAppWithModel(scored.map { it.first }, command, stage) ?: scored.first().first
+            }
+        } else {
+            // No lexical match (for example a name heard differently by the recognizer):
+            // let the decision model pick among the most common apps, but only if it is confident.
+            val pool = apps.sortedWith(
+                compareByDescending<AppEntry> { it.hint.isNotBlank() }
+                    .thenBy { it.label.lowercase(Locale.ROOT) }
+            ).take(MAX_APP_OPTIONS)
+            chosen = chooseAppWithModel(
+                pool,
+                command,
+                stage,
+                minConfidence = LocalDecisionQuestions.APP_FALLBACK_CONFIDENCE
+            )
+        }
+
+        if (chosen == null) {
             return Result(
                 false,
                 if (query.isNotBlank()) {
-                    "Non ho trovato l'app «$query» sul telefono. Prova a dire il nome esatto dell'app."
+                    "Non ho trovato l'app «$query» sul telefono. Prova a dire il nome dell'app come appare sullo schermo."
                 } else {
                     "Non ho capito quale app aprire. Prova a dire: apri WhatsApp."
                 }
             )
-        }
-
-        val chosen: AppEntry
-        if (hasOpenVerb) {
-            val fullMatches = scored.filter { it.second >= FULL_LABEL_MATCH_SCORE }
-            chosen = if (fullMatches.isNotEmpty()) {
-                val longest = fullMatches.maxOf { it.first.label.length }
-                val tops = fullMatches.filter { it.first.label.length == longest }
-                if (tops.size == 1) {
-                    tops.first().first
-                } else {
-                    chooseAppWithModel(tops.map { it.first }, command, stage) ?: tops.first().first
-                }
-            } else if (scored.size == 1) {
-                scored.first().first
-            } else {
-                chooseAppWithModel(scored.map { it.first }, command, stage) ?: scored.first().first
-            }
-        } else if (scored.size == 1) {
-            chosen = scored.first().first
-        } else {
-            chosen = chooseAppWithModel(scored.map { it.first }, command, stage) ?: scored.first().first
         }
 
         stage("Apro «${chosen.label}»…")
@@ -443,9 +471,10 @@ class LocalAgentRunner(
     private suspend fun chooseAppWithModel(
         apps: List<AppEntry>,
         command: String,
-        stage: suspend (String) -> Unit
+        stage: suspend (String) -> Unit,
+        minConfidence: Float = LocalDecisionQuestions.APP_MIN_CONFIDENCE
     ): AppEntry? {
-        if (apps.size == 1) return apps.first()
+        if (apps.isEmpty()) return null
         stage("Scelgo l'app…")
         val criteria = LinkedHashMap<String, String>()
         val byKey = HashMap<String, AppEntry>()
@@ -458,24 +487,35 @@ class LocalAgentRunner(
             LocalDecisionQuestions.appQuestion(criteria),
             "Comando vocale: «$command»."
         )
-        if (result.confidence < LocalDecisionQuestions.APP_MIN_CONFIDENCE) return null
+        if (result.confidence < minConfidence) return null
         return byKey[result.selectedKey]
     }
 
     private fun appMatchScore(
         app: AppEntry,
         commandTokens: Set<String>,
+        joins: List<String>,
         spacedCommand: String,
         fullMatchEnabled: Boolean
     ): Int {
         val labelNorm = normalizeText(app.label)
         if (labelNorm.isBlank()) return 0
         var score = 0
-        val fullMatch = fullMatchEnabled && labelNorm.length >= 3 && spacedCommand.contains(" $labelNorm ")
+        val compactLabel = labelNorm.replace(" ", "")
+        val fullMatch = fullMatchEnabled && labelNorm.length >= 3 && (
+            spacedCommand.contains(" $labelNorm ") ||
+                (compactLabel.length >= 3 && compactLabel in joins)
+            )
         if (fullMatch) score += FULL_LABEL_MATCH_SCORE
         val labelTokens = labelNorm.split(' ').filter { it.length >= 2 && it !in LABEL_STOPWORDS }
         for (labelToken in labelTokens) {
-            if (commandTokens.any { tokenMatches(labelToken, it) }) score += 10
+            if (commandTokens.any { tokenMatches(labelToken, it) }) {
+                score += 10
+            } else if (commandTokens.any { phoneticMatches(labelToken, it) } ||
+                joins.any { phoneticMatches(labelToken, it) }
+            ) {
+                score += 5
+            }
         }
         val hintTokens = normalizeText(app.hint).split(' ')
             .filter { it.length >= 3 && it !in LABEL_STOPWORDS }
@@ -487,7 +527,7 @@ class LocalAgentRunner(
     }
 
     private fun extractAppQuery(command: String): String {
-        val regex = Regex("\\b(?:apri|aprire|apre|avvia|avviare|lancia|lanciare)\\s+(.+)", RegexOption.IGNORE_CASE)
+        val regex = Regex("\\b(?:apri|aprimi|aprici|aprire|apre|avvia|avviami|avviare|lancia|lanciami|lanciare)\\s+(.+)", RegexOption.IGNORE_CASE)
         var query = regex.find(command)?.groupValues?.get(1)?.trim().orEmpty()
         if (query.isBlank()) return ""
         query = query.trim(' ', '.', ',', '?', '!', '"', '\'', '«', '»')
@@ -536,7 +576,7 @@ class LocalAgentRunner(
             hasPart("music", "musica", "canzoni") -> "musica, canzoni e streaming"
             hasPart("foto", "photo") -> "foto e immagini"
             hasPart("mail", "posta", "email", "gmail") -> "email, posta elettronica"
-            hasPart("browser", "internet") -> "browser per navigare su Internet"
+            hasPart("browser", "internet") -> "browser e navigatore per navigare su Internet"
             hasPart("meteo", "weather") -> "meteo e previsioni"
             hasPart("calcolatrice", "calculator") -> "calcolatrice"
             hasPart("orologio", "sveglia", "clock", "timer") -> "sveglia, orologio e timer"
@@ -545,7 +585,7 @@ class LocalAgentRunner(
             hasPart("telefono", "phone", "dialer", "chiamate") -> "telefono e chiamate"
             hasPart("messaggi", "messages", "sms") -> "messaggi SMS"
             hasPart("maps", "mappa", "mappe", "navigazione") -> "mappe e navigazione"
-            hasPart("banca", "bank", "postepay", "satispay", "pagamenti", "poste") -> "banca, pagamenti e denaro"
+            hasPart("banca", "bank", "postepay", "satispay", "pagamenti", "poste", "intesa", "sanpaolo", "unicredit", "fineco", "revolut", "hype", "n26", "mediolanum", "bper") -> "banca, pagamenti e denaro"
             hasPart("trenitalia", "italo", "trenord", "treni") -> "treni e viaggi"
             hasPart("ryanair", "easyjet", "voli", "volo") -> "voli e aerei"
             hasPart("youtube", "video", "netflix", "prime video", "rai", "streaming") || hasWord("tv") -> "video, film e serie TV"
@@ -758,6 +798,205 @@ class LocalAgentRunner(
     }
 
     // ---------------------------------------------------------------------------------------------
+    // Camera shutter ("scatta la foto")
+    // ---------------------------------------------------------------------------------------------
+
+    private data class ShutterTarget(val label: String, val x: Float, val y: Float)
+
+    private fun isCameraShotCommand(normalized: String): Boolean {
+        val tokens = normalized.split(' ').filter { it.isNotBlank() }
+        if (tokens.any { it.startsWith("scatt") }) return true
+        if (Regex("\\b(?:fai|fare|fammi)\\b(?: [a-z]+){0,2} (?:foto|fotografia|fotografie|selfie|scatto)\\b")
+                .containsMatchIn(normalized)
+        ) return true
+        if (Regex("\\b(?:premi|premere|pigia|tocca|toccare)\\b(?: [a-z]+){0,3} (?:otturatore|scatto)\\b")
+                .containsMatchIn(normalized)
+        ) return true
+        return false
+    }
+
+    private suspend fun cameraShotCommand(
+        mode: AgentMode,
+        normalizedCommand: String,
+        speed: ActionSpeed,
+        actions: MutableList<ActionLogEntry>,
+        stage: suspend (String) -> Unit,
+        service: SkyDiveAccessibilityService
+    ): Result {
+        stage("Cerco la fotocamera…")
+        var snapshot = captureSnapshot(service)
+        var openedCamera: String? = null
+        if (!isCameraApp(snapshot)) {
+            if (mode == AgentMode.GUIDE) {
+                return Result(
+                    false,
+                    "Sono in modalità Guida: apri tu la Fotocamera, poi ti indico il pulsante di scatto."
+                )
+            }
+            val camera = findCameraApp()
+                ?: return Result(false, "Non trovo l'app Fotocamera su questo telefono.")
+            stage("Apro la Fotocamera…")
+            val openResult = service.openApp(camera.label)
+            log(actions, "open_app", buildJsonObject { put("app_name", camera.label) }.toString(), openResult)
+            if (!openResult.ok) return Result(false, openResult.message)
+            openedCamera = camera.label
+            waitSettle(openResult, speed)
+            delay(300L)
+            var target: ShutterTarget? = null
+            for (attempt in 0 until SHUTTER_ATTEMPTS) {
+                if (attempt > 0) delay(450L)
+                snapshot = captureSnapshot(service)
+                target = findShutterTarget(snapshot)
+                if (target != null) break
+            }
+            if (target == null) {
+                return Result(false, "Ho aperto la Fotocamera, ma non trovo il pulsante di scatto.")
+            }
+            return performShutter(target, mode, speed, actions, stage, service, openedCamera)
+        }
+        val target = findShutterTarget(snapshot)
+            ?: return Result(false, "Non trovo il pulsante di scatto. Prova a dire: tocca scatta foto.")
+        return performShutter(target, mode, speed, actions, stage, service, openedCamera)
+    }
+
+    private suspend fun performShutter(
+        target: ShutterTarget,
+        mode: AgentMode,
+        speed: ActionSpeed,
+        actions: MutableList<ActionLogEntry>,
+        stage: suspend (String) -> Unit,
+        service: SkyDiveAccessibilityService,
+        openedCamera: String?
+    ): Result {
+        if (mode == AgentMode.GUIDE) {
+            OverlayEffects.showAnnotations(listOf(InkAnnotation(target.x, target.y, "Scatto")))
+            return Result(true, "Ho indicato il pulsante di scatto. Toccalo tu.")
+        }
+        stage("Scatto la foto…")
+        val x = target.x.toInt()
+        val y = target.y.toInt()
+        // A real touch gesture (not an accessibility click) works better with custom camera views.
+        var result = service.clickAt(x, y)
+        if (!result.ok && target.label.isNotBlank()) {
+            result = service.clickByText(target.label)
+        }
+        waitSettle(result, speed)
+        val input = if (target.label.isNotBlank()) {
+            buildJsonObject { put("text", target.label) }.toString()
+        } else {
+            buildJsonObject {
+                put("x", x)
+                put("y", y)
+            }.toString()
+        }
+        log(actions, "click", input, result)
+        return if (result.ok) {
+            Result(true, if (openedCamera != null) "Fotocamera aperta. Foto scattata." else "Foto scattata.")
+        } else {
+            Result(false, "Non sono riuscito a scattare la foto.")
+        }
+    }
+
+    private fun findShutterTarget(snapshot: UiSnapshot): ShutterTarget? {
+        labelledShutter(snapshot)?.let { return it }
+        if (!isCameraApp(snapshot)) return null
+        unlabelledShutter(snapshot)?.let { return it }
+        return ShutterTarget("", snapshot.screenWidth / 2f, snapshot.screenHeight * 0.88f)
+    }
+
+    private fun labelledShutter(snapshot: UiSnapshot): ShutterTarget? {
+        var best: ShutterTarget? = null
+        var bestScore = 0
+        var bestArea = -1L
+        for (node in snapshot.nodes) {
+            if (!node.enabled || node.password) continue
+            val label = collapseSpaces(node.text).ifBlank { collapseSpaces(node.description) }.trim()
+            if (label.isBlank()) continue
+            val tokens = normalizeText(label).split(' ').filter { it.isNotBlank() }
+            val key = tokens.joinToString(" ")
+            val strong = tokens.any { it.startsWith("scatt") } ||
+                tokens.any { it in SHUTTER_WORDS } ||
+                key.contains("take photo") || key.contains("take picture")
+            if (!strong) continue
+            if (tokens.any { it in SHUTTER_EXCLUDE_WORDS }) continue
+            val bounds = node.bounds
+            if (bounds.width() <= 0 || bounds.height() <= 0) continue
+            val cx = bounds.exactCenterX()
+            val cy = bounds.exactCenterY()
+            if (cx < 0f || cy < 0f || cx >= snapshot.screenWidth || cy >= snapshot.screenHeight) continue
+            val keywordScore = if (tokens.any { it.startsWith("scatt") || it in SHUTTER_WORDS }) 3 else 2
+            val score = keywordScore * 10 + if (node.clickable || node.longClickable) 5 else 0
+            val area = bounds.width().toLong() * bounds.height()
+            if (best == null || score > bestScore || (score == bestScore && area > bestArea)) {
+                best = ShutterTarget(label.take(MAX_LABEL_CHARS), cx, cy)
+                bestScore = score
+                bestArea = area
+            }
+        }
+        return best
+    }
+
+    private fun unlabelledShutter(snapshot: UiSnapshot): ShutterTarget? {
+        val screenW = snapshot.screenWidth.toFloat()
+        val screenH = snapshot.screenHeight.toFloat()
+        if (screenW <= 0f || screenH <= 0f) return null
+        var best: UiNode? = null
+        var bestArea = -1L
+        for (node in snapshot.nodes) {
+            if (!node.enabled || node.password) continue
+            if (!node.clickable && !node.longClickable) continue
+            if (collapseSpaces(node.text).isNotBlank() || collapseSpaces(node.description).isNotBlank()) continue
+            val bounds = node.bounds
+            val width = bounds.width()
+            val height = bounds.height()
+            if (width < 60 || height < 60) continue
+            if (width > screenW * 0.4f) continue
+            val ratio = width.toFloat() / height.toFloat()
+            if (ratio < 0.6f || ratio > 1.7f) continue
+            val cx = bounds.exactCenterX()
+            val cy = bounds.exactCenterY()
+            if (cy < screenH * 0.62f) continue
+            if (abs(cx - screenW / 2f) > screenW * 0.18f) continue
+            val area = width.toLong() * height
+            if (area > bestArea) {
+                bestArea = area
+                best = node
+            }
+        }
+        val node = best ?: return null
+        return ShutterTarget("", node.bounds.exactCenterX(), node.bounds.exactCenterY())
+    }
+
+    private fun isCameraApp(snapshot: UiSnapshot): Boolean {
+        if (snapshot.packageName.isBlank() && snapshot.appLabel.isBlank()) return false
+        val pkg = snapshot.packageName.lowercase(Locale.ROOT)
+        if (pkg.contains("camera") || pkg.contains("gcam")) return true
+        val label = normalizeText(snapshot.appLabel)
+        return label.contains("fotocamera") || label.contains("camera")
+    }
+
+    private fun findCameraApp(): AppEntry? {
+        val candidates = loadLaunchableApps().filter { app ->
+            val pkg = app.packageName.lowercase(Locale.ROOT)
+            val label = normalizeText(app.label)
+            (pkg.contains("camera") || pkg.contains("gcam") || label.contains("fotocamera") || label.contains("camera")) &&
+                !pkg.contains("scanner") && !label.contains("scanner")
+        }
+        if (candidates.isEmpty()) return null
+        return candidates.sortedWith(
+            compareByDescending<AppEntry> { app ->
+                val label = normalizeText(app.label)
+                when {
+                    label == "fotocamera" || label == "camera" -> 3
+                    label.contains("fotocamera") -> 2
+                    app.packageName.lowercase(Locale.ROOT).contains("camera") -> 1
+                    else -> 0
+                }
+            }.thenBy { it.label.lowercase(Locale.ROOT) }
+        ).first()
+    }
+
+    // ---------------------------------------------------------------------------------------------
     // Scoring helpers
     // ---------------------------------------------------------------------------------------------
 
@@ -789,6 +1028,77 @@ class LocalAgentRunner(
     private fun contentTokens(command: String, stopwords: Set<String>): Set<String> =
         normalizeText(command).split(' ').filter { it.length >= 2 && it !in stopwords }.toSet()
 
+    private fun hasOpenVerb(normalized: String): Boolean =
+        normalized.split(' ').any { token ->
+            token in OPEN_VERBS || token.startsWith("apri") || token.startsWith("avvi") || token.startsWith("lanci")
+        }
+
+    private fun adjacentJoins(tokens: List<String>): List<String> {
+        val joins = ArrayList<String>()
+        for (i in tokens.indices) {
+            if (i + 1 < tokens.size) joins.add(tokens[i] + tokens[i + 1])
+            if (i + 2 < tokens.size) joins.add(tokens[i] + tokens[i + 1] + tokens[i + 2])
+        }
+        return joins
+    }
+
+    /** Italian-friendly spelling of a word, used to compare app names heard differently. */
+    private fun phoneticKey(raw: String): String {
+        var s = normalizeText(raw).replace(" ", "")
+        if (s.isEmpty()) return ""
+        s = s.replace("ph", "f").replace("th", "t").replace("ch", "k").replace("ck", "k").replace("qu", "ku")
+        s = s.replace("x", "ks").replace("y", "i").replace("j", "i").replace("w", "u").replace("h", "")
+        s = s.replace("c", "k").replace("q", "k").replace("z", "s")
+        return s.replace(Regex("(.)\\1+"), "$1")
+    }
+
+    private fun consonantSkeleton(phonetic: String): String = phonetic.filter { it !in "aeiou" }
+
+    private fun levenshtein(a: String, b: String): Int {
+        if (a == b) return 0
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        var previous = IntArray(b.length + 1) { it }
+        var current = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            current[0] = i
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                current[j] = minOf(current[j - 1] + 1, previous[j] + 1, previous[j - 1] + cost)
+            }
+            val swap = previous
+            previous = current
+            current = swap
+        }
+        return previous[b.length]
+    }
+
+    /**
+     * True when a command word sounds like an app-name word (for example "uotsapp" and
+     * "whatsapp", "feisbuc" and "facebook"). The thresholds are strict to avoid false matches.
+     */
+    private fun phoneticMatches(labelToken: String, commandToken: String): Boolean {
+        if (labelToken.length < 5 || commandToken.length < 4) return false
+        val lp = phoneticKey(labelToken)
+        val cp = phoneticKey(commandToken)
+        if (lp.isEmpty() || cp.isEmpty()) return false
+        val maxLen = maxOf(lp.length, cp.length)
+        if (maxLen == 0) return false
+        val similarity = 1.0 - levenshtein(lp, cp).toDouble() / maxLen
+        if (similarity >= 0.8) return true
+        val ls = consonantSkeleton(lp)
+        val cs = consonantSkeleton(cp)
+        if (ls.isEmpty() || cs.isEmpty()) return false
+        val skeletonDistance = levenshtein(ls, cs)
+        if (skeletonDistance == 0 && similarity >= 0.65) return true
+        if (skeletonDistance == 1 && ls.length >= 4 && cs.length >= 4) return true
+        if (skeletonDistance == 1 && (ls.length <= 2 || cs.length <= 2) && similarity >= 0.65) return true
+        return false
+    }
+
+    private suspend fun captureSnapshot(service: SkyDiveAccessibilityService): UiSnapshot =
+        withContext(mainContext) { service.captureUiSnapshot() }
+
     private fun hasToken(normalized: String, vararg words: String): Boolean =
         normalized.split(' ').any { it in words }
 
@@ -815,6 +1125,7 @@ class LocalAgentRunner(
     companion object {
         const val MAX_ELEMENT_OPTIONS = 14
         const val MAX_APP_OPTIONS = 20
+        private const val SHUTTER_ATTEMPTS = 6
         private const val MAX_LABEL_CHARS = 80
         private const val MIN_NODE_WIDTH_PX = 24
         private const val MIN_NODE_HEIGHT_PX = 20
@@ -846,7 +1157,7 @@ class LocalAgentRunner(
         private val APP_STOPWORDS = COMMON_STOPWORDS + setOf(
             "vorrei", "voglio", "devo", "posso", "fammi", "fare", "fa", "metti", "mettere",
             "apri", "apre", "aprire", "avvia", "avviare", "lancia", "lanciare",
-            "app", "applicazione", "programma", "sky", "ehi", "ok", "okay", "grazie",
+            "applicazione", "programma", "sky", "ehi", "ok", "okay", "grazie",
             "favore", "piacere", "adesso", "subito", "qualcosa", "qualcuno"
         )
 
@@ -854,6 +1165,12 @@ class LocalAgentRunner(
             "tocca", "toccare", "clicca", "cliccare", "premi", "premere", "pigia", "pigiare",
             "seleziona", "selezionare", "pulsante", "pulsantino", "bottone", "voce", "voci",
             "testo", "campo", "icona", "tasto", "elemento", "opzione", "link", "app"
+        )
+
+        private val SHUTTER_WORDS = setOf("shutter", "capture", "otturatore", "otturatori")
+        private val SHUTTER_EXCLUDE_WORDS = setOf(
+            "cambia", "switch", "ruota", "flip", "impostazioni", "settings", "timer",
+            "modalita", "mode", "video", "galleria", "gallery", "flash", "front", "back", "fronte", "retro"
         )
 
         private val LABEL_STOPWORDS = setOf(
@@ -896,12 +1213,12 @@ class LocalAgentRunner(
             "com.google.android.deskclock" to "sveglia, orologio e timer",
             "com.android.deskclock" to "sveglia, orologio e timer",
             "com.sec.android.app.clockpackage" to "sveglia, orologio e timer",
-            "com.android.chrome" to "browser per navigare su Internet",
-            "com.chrome.beta" to "browser per navigare su Internet",
-            "org.mozilla.firefox" to "browser per navigare su Internet",
-            "com.brave.browser" to "browser per navigare su Internet",
-            "com.opera.browser" to "browser per navigare su Internet",
-            "com.sec.android.app.sbrowser" to "browser per navigare su Internet",
+            "com.android.chrome" to             "browser e navigatore per navigare su Internet",
+            "com.chrome.beta" to             "browser e navigatore per navigare su Internet",
+            "org.mozilla.firefox" to             "browser e navigatore per navigare su Internet",
+            "com.brave.browser" to             "browser e navigatore per navigare su Internet",
+            "com.opera.browser" to             "browser e navigatore per navigare su Internet",
+            "com.sec.android.app.sbrowser" to             "browser e navigatore per navigare su Internet",
             "com.android.settings" to "impostazioni del telefono",
             "com.android.vending" to "Play Store, negozio di applicazioni",
             "com.google.android.calculator" to "calcolatrice",
