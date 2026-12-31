@@ -1,33 +1,206 @@
-# Store
+# SkyDive per Android
 
-An editorial storefront for a small catalogue: home page with hero, new
-arrivals, categories, a lookbook section and bestsellers; a shop page with
-category and price filters and sorting; product pages with options, quantity
-and an accordion; a slide-out bag with free-shipping progress; and a demo
-checkout with an order confirmation. The bag persists in the browser.
+Clone funzionale e open source per Android di **SkyDive**, l'interfaccia voce-schermo di OpenAI
+per computer: parli o scrivi, l'agente vede cosa c'è sullo schermo, esegue i passaggi e ti risponde,
+mentre disegna indicazioni e chiede conferma prima delle azioni sensibili.
 
-## Run it
+Questa app è nativa: **Kotlin + Jetpack Compose + Material 3**, `minSdk 26` (Android 8.0),
+`targetSdk 35` (Android 15). Non è affiliata a OpenAI e non usa il servizio ChatGPT: funziona con
+una **API Key personale OpenAI o compatibile** (Function Calling / Chat Completions).
 
-```sh
-bun install
-bun run dev        # http://localhost:5173
-bun run build      # dist/client (assets) + dist/store/index.js (Worker)
+---
+
+## Cos'è OpenAI Skydive (riferimento)
+
+OpenAI ha presentato Skydive il 14 dicembre 2026 come nuova interfaccia della app desktop ChatGPT
+per macOS (poi Windows). I punti distintivi dell'originale sono:
+
+- comandi **a voce o testo** e lavoro in tempo reale dentro le app;
+- visione continua dello schermo (video live) e ascolto continuo dell'audio;
+- **puntatore e overlay** per disegnare, annotare e indicare i controlli;
+- possibilità di **interrompere o fermare** subito (`Stop`, doppio `Esc`);
+- **conferma** prima di azioni come inviare messaggi o eliminare file;
+- controlli di velocità (Deliberate / Balanced / Fast) e modalità di guida.
+
+Questa app riprende questi comportamenti su Android con i mezzi disponibili senza root e senza
+server: lettura dell'albero di Accessibilità, azioni reali sul telefono, puntatore e annotazioni
+disegnati sopra le app, HUD con Stop, conferme per le azioni sensibili, modalità **Drive** e
+**Guida**. Non replica il video/audio live proprietario di OpenAI: il modello riceve una istantanea
+testuale della UI prima e dopo ogni azione e risponde a turni vocali.
+
+---
+
+## Funzionalità
+
+### Overlay flottante e HUD
+- **Bolla microfono flottante** trascinabile, disegnata a mano (nessuna libreria UI esterna):
+  - **1 tocco**: avvia l'ascolto; se sta ascoltando lo annulla, se l'agente sta pensando annulla il
+    comando, se sta parlando interrompe e riascolta.
+  - **doppio tocco**: chiude l'overlay e il servizio.
+  - animazioni per ascolto (anello reattivo al volume del microfono), ragionamento, risposta ed errore.
+- **HUD superiore** in stile Skydive: marchio, modalità attiva, stato, trascrizione parziale in tempo
+  reale, risposta e pulsante **Stop**.
+- **Conferma inline** nell'HUD (`Annulla` / `Esegui`, timeout 10 s) per inviare, pagare, acquistare,
+  eliminare, chiamare, installare, pubblicare, condividere, confermare e azioni simili.
+- **Layer puntatore/annotazioni** trasparente ai tocchi: freccia SkyDive animata, onda al tocco,
+  cerchio evidenziatore, freccia ed etichetta (fino a 5 indicazioni).
+
+### Motore di controllo Android (`AccessibilityService`)
+- Lettura dell'albero UI visibile: testi, descrizioni, ID, classi, coordinate, flag cliccabile,
+  modificabile, scorrevole, focalizzato, disabilitato, selezionato.
+- **Campi password**: testo mai letto né scritto; i nodi sono marcati `password` e l'agente rifiuta
+  di compilarli.
+- Azioni reali:
+  - aprire app installate per nome (o pacchetto) tramite `PackageManager`;
+  - tocco e pressione lunga per testo o coordinate (`performAction` / `dispatchGesture`);
+  - scorrimento su/giù/sinistra/destra sull'area scorrevole più grande;
+  - scrittura nel campo focalizzato (`ACTION_SET_TEXT`), con fallback sul primo campo visibile;
+  - Indietro, Home, pannello notifiche;
+  - torcia on/off (`CameraManager.setTorchMode`), batteria (`BatteryManager`), posizione GPS
+    (`LocationManager` + `LocationManagerCompat`).
+
+### Loop agente AI
+1. Comando vocale (`SpeechRecognizer`) o testo parziale mostrato nell'HUD.
+2. Istantanea JSON della schermata (`AccessibilityService`).
+3. Chiamata a `/chat/completions` con Function Calling e tool in base alla modalità.
+4. Esecuzione dell'azione, attesa di stabilizzazione, nuova istantanea e verifica del risultato.
+5. Fino a 8 passaggi; poi risposta breve, mostrata nell'HUD e letta con `TextToSpeech`.
+6. Salvataggio nella cronologia locale con risposta e registro azioni.
+
+Tool disponibili in **Drive**: `open_app`, `click`, `long_press`, `scroll`, `type_text`,
+`press_back`, `press_home`, `open_notifications`, `set_flashlight`, `annotate_screen`,
+`clear_annotations`, `get_battery`, `get_location`.
+
+Tool disponibili in **Guida**: `annotate_screen`, `clear_annotations`, `get_battery`,
+`get_location`. In Guida l'agente non può toccare, scrivere o aprire app: spiega e disegna.
+
+### Dashboard e impostazioni
+- Dashboard Material 3 scura: stato del motore AI, selettore modalità **Drive / Guida**, pulsante
+  **Avvia / Chiudi SkyDive Overlay**, stato degli accessi con pulsanti rapidi (Microfono, Overlay,
+  Accessibilità, Posizione, Notifiche su Android 13+), cronologia espandibile con log azioni.
+- Impostazioni: API Key (mostrata mascherata), modello con chip suggeriti (`gpt-4o-mini`, `gpt-4o`,
+  `gpt-4.1-mini`, `gpt-4.1`) e nome personalizzabile, URL base personalizzabile, velocità azioni
+  (Deliberata / Bilanciata / Rapida), note su privacy e protezioni.
+- API Key salvata con **`EncryptedSharedPreferences`** (AES-256-GCM, chiave master in Android
+  Keystore). Backup disabilitato (`allowBackup="false"`).
+
+---
+
+## Compilazione
+
+Requisiti: JDK 17, Android SDK Platform 35 e Build Tools 35.0.0.
+
+```bash
+export JAVA_HOME=/percorso/jdk17
+export ANDROID_HOME=/percorso/android-sdk
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+./gradlew assembleDebug
 ```
 
-## Make it yours
+APK generato in `app/build/outputs/apk/debug/app-debug.apk`.
 
-- `src/data/products.ts` is the catalogue: products, categories, prices and
-  copy. Images live in `public/images`.
-- `src/app/pages/*` are the screens; `src/app/components/*` the pieces
-  (nav, bag drawer, product card, footer, primitives).
-- `src/styles.css` holds the tokens: cream canvas, ink text, a single
-  terracotta accent, Instrument Serif for display type and Inter for the rest.
-  Everything rounded is a squircle via `corner-shape`; true circles use `.round`.
-- `src/worker/index.ts` handles `/api/orders` and `/api/newsletter`. The
-  checkout is a demo: swap the order handler for a Stripe Checkout session
-  (keep the secret in Sites → Secrets) or save orders to D1.
+Il wrapper Gradle è incluso: `gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`,
+`gradle/wrapper/gradle-wrapper.properties`.
 
-## Deploy with Freebuff Sites
+### GitHub Actions
+`.github/workflows/build-apk.yml` compila a ogni push su `main` (o avvio manuale) con JDK 17,
+installa platform/build-tools 35 e lancia `./gradlew assembleDebug --stacktrace`. L'APK viene
+caricato come artifact **`skydive-debug-apk`**.
 
-`deploy.json` points at the build output. After `bun run build`, deploy with
-the `sites_deploy` tool from this directory.
+---
+
+## Guida rapida
+
+1. Installa l'APK e apri **SkyDive**.
+2. Tocca **Configura** e inserisci API Key, modello e URL base (default
+   `https://api.openai.com/v1`). Salva.
+3. Concedi i tre accessi necessari dalla dashboard:
+   - **Microfono**;
+   - **Overlay sopra altre app**;
+   - **Servizio di Accessibilità** (su Android 13+ con sideload, se l'interruttore è grigio:
+     Impostazioni app → ⋮ → *Consenti impostazioni limitate*).
+   - Opzionali: **Posizione** (per `get_location`) e **Notifiche** (Android 13+).
+4. Scegli **Drive** (agisce) o **Guida** (mostra dove toccare) e tocca **Avvia SkyDive Overlay**.
+5. Apri un'app qualsiasi, tocca la bolla e parla. Esempi:
+   - «Apri WhatsApp»
+   - «Scorri in basso»
+   - «Cerca gatti su Chrome» (in Drive: apre Chrome, tocca la barra, scrive e cerca)
+   - «Mostrami dove si spegne il Wi-Fi» (in Guida: annota il controllo e spiega)
+   - «Accendi la torcia», «Quanta batteria ho?», «Dove sono?»
+6. Quando SkyDive chiede conferma per un'invio o un'eliminazione, scegli **Annulla** o **Esegui**
+   nell'HUD. **Stop** ferma il comando corrente; il doppio tocco sulla bolla chiude l'overlay.
+
+---
+
+## Sicurezza, privacy e limiti
+
+- La API Key resta cifrata sul telefono e viene inviata solo all'endpoint configurato. Non viene
+  mai scritta nei log né mostrata nella cronologia.
+- Il testo della schermata, i comandi vocali e i risultati dei tool vengono inviati al provider AI
+  scelto dall'utente. Nessun server dello sviluppatore, nessuna immagine o registrazione salvata.
+- HTTP in chiaro è accettato solo per endpoint locali/compatibili; per i provider pubblici usare
+  HTTPS.
+- I campi password sono esclusi da lettura e scrittura. Le azioni sensibili richiedono conferma
+  tramite un controllo nel codice (`SafetyPolicy`), non solo nel prompt.
+- La conferma si basa sul testo del controllo quando l'agente usa `click`/`long_press` con `text`;
+  un tocco dato solo con coordinate non può essere classificato. Il prompt chiede di indicare
+  sempre il testo per i pulsanti sensibili.
+- HUD e bolla sono finestre dell'overlay: se un controllo dell'app si trova esattamente sotto di
+  esse, il tocco viene ricevuto dall'overlay e non dall'app. In quel caso l'agente se ne accorge
+  dalla nuova istantanea e può cambiare schermata o scorrere.
+- Il riconoscimento vocale e il TTS usano i servizi del dispositivo (possono richiedere rete).
+- Non è un port del protocollo Skydive di OpenAI: niente video/audio live, niente login ChatGPT,
+  niente sessioni cloud. La lettura della UI è testuale; app con canvas/WebGL senza nodi accessibili
+  possono essere lette solo in parte.
+- Alcuni produttori (Xiaomi, Samsung, Huawei, ecc.) limitano overlay e servizi in background:
+  concedere avvio automatico e batteria senza restrizioni se la bolla scompare.
+
+---
+
+## Struttura del progetto
+
+```text
+app/src/main/java/com/skydive/assistant/
+├── SkyDiveApp.kt                 Application + contenitore dipendenze
+├── data/
+│   ├── SecureSettings.kt         API Key/modello/URL in EncryptedSharedPreferences
+│   ├── AppPreferences.kt         Modalità Drive/Guida e velocità azioni
+│   └── HistoryRepository.kt      Cronologia comandi e log azioni (JSON locale)
+├── accessibility/
+│   ├── UiSnapshot.kt             Modello e JSON dell'istantanea UI
+│   └── SkyDiveAccessibilityService.kt  Lettura schermo, matching, gesture, azioni
+├── control/
+│   ├── ToolResult.kt
+│   └── DeviceController.kt       Torcia, batteria, posizione GPS
+├── agent/
+│   ├── AgentModels.kt
+│   ├── ToolDefinitions.kt        Schema tool, prompt Drive/Guida, SafetyPolicy
+│   ├── OpenAiClient.kt           Client Chat Completions + Function Calling
+│   └── SkyDiveAgent.kt           Loop agente, verifica, log, cronologia
+├── overlay/
+│   ├── OverlayEffects.kt         Ponte agente ↔ overlay
+│   ├── MicBubbleView.kt          Bolla flottante trascinabile
+│   ├── HudView.kt                HUD, Stop, conferma inline
+│   ├── GuideOverlayView.kt       Puntatore, onde, annotazioni
+│   └── FloatingMicService.kt     Foreground service, voce, TTS, overlay
+└── ui/
+    ├── MainActivity.kt, MainViewModel.kt
+    ├── DashboardScreen.kt, SettingsScreen.kt, Components.kt
+    └── theme/Theme.kt
+```
+
+---
+
+## Riferimenti e progetti open source consultati
+
+- OpenAI — [Meet Skydive](https://openai.com/index/meet-skydive/) e
+  [Using Skydive on Mac and Windows](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows)
+- [fundotinc/joyride](https://github.com/fundotinc/joyride) — prototipo Android di Skydive (MIT)
+- [kwd11/quadro](https://github.com/kwd11/quadro) — agente vocale Android con bolla e puntatore (MIT)
+- [dimivelev/droiddive-android](https://github.com/dimivelev/droiddive-android) — agente live con overlay e ink (Apache-2.0)
+- [junaidaliruk/skim](https://github.com/junaidaliruk/skim) — alternativa leggera con guida sullo schermo
+- [ikykalok/SkyDive-App](https://github.com/ikykalok/SkyDive-App) — app Android SkyDive con HUD e modalità Drive/Guida
+- [droidrun/mobilerun-portal](https://github.com/droidrun/mobilerun-portal) — servizio Accessibilità e overlay
+
+Nessun codice di questi progetti è stato copiato: l'implementazione è originale e indipendente.
+SkyDive, ChatGPT e OpenAI sono marchi dei rispettivi proprietari.

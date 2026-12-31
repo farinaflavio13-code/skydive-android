@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SkyDive</string>
+    <string name="accessibility_service_label">SkyDive Controllo schermo</string>
+    <string name="accessibility_service_description">Consente a SkyDive di leggere i testi e i controlli visibili sullo schermo e di toccare, scorrere o scrivere solo quando dai un comando vocale. I campi password non vengono letti e le azioni sensibili richiedono la tua conferma.</string>
+    <string name="notification_channel_name">Sessione SkyDive</string>
+    <string name="notification_channel_description">Notifica persistente mentre la bolla e l\'HUD di SkyDive sono attivi.</string>
+</resources>
