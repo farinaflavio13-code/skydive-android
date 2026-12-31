@@ -76,6 +76,10 @@ class FloatingMicService : Service(), OverlayHandler {
     private var hudParams: WindowManager.LayoutParams? = null
 
     private var speechRecognizer: SpeechRecognizer? = null
+    private var recognizerActive = false
+    private var listenRetryUsed = false
+    private var pendingListenStart: Runnable? = null
+    private var listenWatchdog: Runnable? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var ttsFailed = false
@@ -135,6 +139,7 @@ class FloatingMicService : Service(), OverlayHandler {
 
         OverlayEffects.handler = this
         initTts()
+        prepareRecognizer()
         runningState.value = true
     }
 
@@ -169,7 +174,7 @@ class FloatingMicService : Service(), OverlayHandler {
         finishConfirmation(false)
         agentJob?.cancel()
         agentJob = null
-        cleanupRecognizer()
+        destroyRecognizer()
         pendingSpeech = null
         currentUtteranceId = null
         runCatching { tts?.stop() }
@@ -393,7 +398,7 @@ class FloatingMicService : Service(), OverlayHandler {
         if (isDestroyed) return
         when (bubbleState) {
             BubbleState.LISTENING -> {
-                cleanupRecognizer()
+                cancelListening()
                 bubbleView?.setRms(0f)
                 setBubbleState(BubbleState.IDLE)
                 showIdle("Ascolto annullato.")
@@ -419,7 +424,7 @@ class FloatingMicService : Service(), OverlayHandler {
         agentJob?.cancel()
         agentJob = null
         stopSpeaking()
-        cleanupRecognizer()
+        cancelListening()
         bubbleView?.setRms(0f)
         OverlayEffects.clearAnnotations()
         OverlayEffects.clearTransientEffects()
@@ -439,7 +444,7 @@ class FloatingMicService : Service(), OverlayHandler {
         agentJob?.cancel()
         agentJob = null
         stopSpeaking()
-        cleanupRecognizer()
+        cancelListening()
         if (OverlayEffects.handler === this) {
             OverlayEffects.handler = null
         }
@@ -471,8 +476,9 @@ class FloatingMicService : Service(), OverlayHandler {
         finishConfirmation(false)
         agentJob?.cancel()
         agentJob = null
+        val hadSpeech = bubbleState == BubbleState.SPEAKING || bubbleState == BubbleState.ERROR
         stopSpeaking()
-        cleanupRecognizer()
+        cancelListening()
         bubbleView?.setRms(0f)
 
         val behavior = appContainer.appPreferences.settings.value
@@ -490,8 +496,13 @@ class FloatingMicService : Service(), OverlayHandler {
         hudView?.showStatus(activeModeLabel, "Ascolto…", hint, HudView.COLOR_LISTENING)
         updateNotification("In ascolto…")
 
+        listenRetryUsed = false
+        scheduleRecognition(if (hadSpeech) TTS_RELEASE_DELAY_MS else 0L)
+    }
+
+    private fun buildRecognizerIntent(): Intent {
         val localeTag = Locale.getDefault().toLanguageTag()
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
@@ -499,45 +510,140 @@ class FloatingMicService : Service(), OverlayHandler {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         }
+    }
 
+    private fun scheduleRecognition(delayMs: Long) {
+        stopPendingListenStart()
+        val runnable = Runnable {
+            pendingListenStart = null
+            if (isDestroyed || bubbleState != BubbleState.LISTENING) return@Runnable
+            beginRecognition()
+        }
+        if (delayMs > 0L) {
+            pendingListenStart = runnable
+            mainHandler.postDelayed(runnable, delayMs)
+        } else {
+            runnable.run()
+        }
+    }
+
+    private fun beginRecognition() {
+        val recognizer = ensureRecognizer()
+        if (recognizer == null) {
+            announceError("Impossibile avviare il riconoscimento vocale. Riprova.")
+            return
+        }
         try {
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            speechRecognizer = recognizer
-            recognizer.setRecognitionListener(recognitionListener)
-            recognizer.startListening(intent)
+            recognizerActive = true
+            recognizer.startListening(buildRecognizerIntent())
+            startListenWatchdog()
         } catch (e: Exception) {
-            cleanupRecognizer()
+            destroyRecognizer()
             announceError("Impossibile avviare il riconoscimento vocale: ${e.message ?: "errore sconosciuto"}.")
         }
     }
 
-    private fun cleanupRecognizer() {
+    /**
+     * One SpeechRecognizer is created once and reused for every command. Creating and destroying it
+     * at every tap leaves the system speech service stuck: the first command works, the next ones
+     * hear nothing.
+     */
+    private fun ensureRecognizer(): SpeechRecognizer? {
+        speechRecognizer?.let { return it }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) return null
+        return try {
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            recognizer.setRecognitionListener(recognitionListener)
+            speechRecognizer = recognizer
+            recognizer
+        } catch (e: Exception) {
+            speechRecognizer = null
+            null
+        }
+    }
+
+    /** Binds the recognizer ahead of time, so it is connected before the user taps the bubble. */
+    private fun prepareRecognizer() {
+        if (isDestroyed) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
+        ensureRecognizer()
+    }
+
+    /** Ends the current command without destroying the recognizer, so it can be reused. */
+    private fun cancelListening() {
+        stopPendingListenStart()
+        stopListenWatchdog()
+        val recognizer = speechRecognizer
+        val wasActive = recognizerActive
+        recognizerActive = false
+        if (recognizer != null && wasActive) {
+            runCatching { recognizer.cancel() }
+        }
+    }
+
+    private fun destroyRecognizer() {
+        stopPendingListenStart()
+        stopListenWatchdog()
         val recognizer = speechRecognizer
         speechRecognizer = null
+        recognizerActive = false
         if (recognizer != null) {
             runCatching { recognizer.cancel() }
             runCatching { recognizer.destroy() }
         }
     }
 
+    /** Recovers when startListening is dropped and the speech service never sends a callback. */
+    private fun startListenWatchdog() {
+        stopListenWatchdog()
+        val runnable = Runnable {
+            listenWatchdog = null
+            if (bubbleState != BubbleState.LISTENING || !recognizerActive) return@Runnable
+            destroyRecognizer()
+            bubbleView?.setRms(0f)
+            announceError("Non ho sentito nessun comando. Tocca la bolla e riprova.")
+        }
+        listenWatchdog = runnable
+        mainHandler.postDelayed(runnable, LISTEN_READY_TIMEOUT_MS)
+    }
+
+    private fun stopListenWatchdog() {
+        listenWatchdog?.let { mainHandler.removeCallbacks(it) }
+        listenWatchdog = null
+    }
+
+    private fun stopPendingListenStart() {
+        pendingListenStart?.let { mainHandler.removeCallbacks(it) }
+        pendingListenStart = null
+    }
+
     private fun announceError(message: String) {
-        cleanupRecognizer()
+        cancelListening()
         bubbleView?.setRms(0f)
         speak(message, isError = true)
+        prepareRecognizer()
     }
 
     private val recognitionListener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
             if (bubbleState == BubbleState.LISTENING) {
+                stopListenWatchdog()
                 lastCaption = "Parla ora…"
                 hudView?.showStatus(activeModeLabel, "Ascolto…", lastCaption, HudView.COLOR_LISTENING)
             }
         }
 
-        override fun onBeginningOfSpeech() = Unit
+        override fun onBeginningOfSpeech() {
+            if (bubbleState == BubbleState.LISTENING) {
+                stopListenWatchdog()
+            }
+        }
 
         override fun onRmsChanged(rmsdB: Float) {
             if (bubbleState == BubbleState.LISTENING) {
+                stopListenWatchdog()
                 bubbleView?.setRms(rmsdB)
             }
         }
@@ -552,8 +658,23 @@ class FloatingMicService : Service(), OverlayHandler {
 
         override fun onError(error: Int) {
             if (bubbleState != BubbleState.LISTENING) return
-            cleanupRecognizer()
+            recognizerActive = false
+            stopListenWatchdog()
             bubbleView?.setRms(0f)
+
+            val retryable = error == SpeechRecognizer.ERROR_CLIENT ||
+                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+            if (retryable && !listenRetryUsed) {
+                listenRetryUsed = true
+                destroyRecognizer()
+                prepareRecognizer()
+                scheduleRecognition(RECOGNIZER_RETRY_DELAY_MS)
+                return
+            }
+            if (retryable || error == SpeechRecognizer.ERROR_AUDIO) {
+                destroyRecognizer()
+            }
+
             val message = when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH,
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
@@ -583,11 +704,12 @@ class FloatingMicService : Service(), OverlayHandler {
 
         override fun onResults(results: Bundle?) {
             if (bubbleState != BubbleState.LISTENING) return
+            recognizerActive = false
+            stopListenWatchdog()
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
                 ?.trim()
                 .orEmpty()
-            cleanupRecognizer()
             bubbleView?.setRms(0f)
             if (text.isBlank()) {
                 announceError("Non ho sentito nessun comando. Tocca la bolla e riprova.")
@@ -598,6 +720,7 @@ class FloatingMicService : Service(), OverlayHandler {
 
         override fun onPartialResults(partialResults: Bundle?) {
             if (bubbleState != BubbleState.LISTENING) return
+            stopListenWatchdog()
             val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
                 ?.trim()
@@ -867,6 +990,9 @@ class FloatingMicService : Service(), OverlayHandler {
         private const val NOTIFICATION_TEXT = "Tocca la bolla per parlare. Doppio tocco per chiudere."
         private const val INITIAL_CAPTION = "Tocca la bolla e parla. Doppio tocco per chiudere."
         private const val CONFIRM_TIMEOUT_MS = 10_000L
+        private const val TTS_RELEASE_DELAY_MS = 220L
+        private const val RECOGNIZER_RETRY_DELAY_MS = 350L
+        private const val LISTEN_READY_TIMEOUT_MS = 6_000L
 
         private val CODE_BLOCK_REGEX = Regex("```[\\s\\S]*?```")
         private val MD_LINK_REGEX = Regex("\\[([^]]+)]\\([^)]*\\)")
